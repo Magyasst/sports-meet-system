@@ -16,13 +16,13 @@
     <el-card class="search-card">
       <el-form :model="searchForm" inline>
         <el-form-item label="项目类型">
-          <el-select v-model="searchForm.type" placeholder="请选择类型" clearable>
+          <el-select v-model="searchForm.type" placeholder="请选择类型" clearable filterable style="min-width: 160px">
             <el-option label="田赛" value="田赛" />
             <el-option label="径赛" value="径赛" />
           </el-select>
         </el-form-item>
         <el-form-item label="性别">
-          <el-select v-model="searchForm.gender" placeholder="请选择性别" clearable>
+          <el-select v-model="searchForm.gender" placeholder="请选择性别" clearable filterable style="min-width: 160px">
             <el-option label="男子" value="男子" />
             <el-option label="女子" value="女子" />
           </el-select>
@@ -36,7 +36,7 @@
 
     <!-- 项目列表 -->
     <el-card>
-      <el-table :data="sportsList" v-loading="loading">
+      <el-table :data="displaySports" v-loading="loading">
         <el-table-column prop="name" label="项目名称" />
         <el-table-column prop="type" label="类型" />
         <el-table-column prop="gender" label="性别" />
@@ -91,13 +91,13 @@
           <el-input v-model="form.name" />
         </el-form-item>
         <el-form-item label="类型" prop="type">
-          <el-select v-model="form.type">
+          <el-select v-model="form.type" style="min-width: 180px">
             <el-option label="田赛" value="田赛" />
             <el-option label="径赛" value="径赛" />
           </el-select>
         </el-form-item>
         <el-form-item label="性别" prop="gender">
-          <el-select v-model="form.gender">
+          <el-select v-model="form.gender" style="min-width: 180px">
             <el-option label="男子" value="男子" />
             <el-option label="女子" value="女子" />
           </el-select>
@@ -130,6 +130,7 @@ const userInfo = computed(() => authStore.userInfo)
 
 const loading = ref(false)
 const sportsList = ref([])
+const displaySports = ref([])
 const dialogVisible = ref(false)
 const formRef = ref()
 const isEdit = ref(false)
@@ -161,7 +162,8 @@ const fetchSports = async () => {
   loading.value = true
   try {
     const response = await sportApi.getSports()
-    sportsList.value = response
+    sportsList.value = Array.isArray(response) ? response : []
+    applyFilters()
   } catch (error) {
     ElMessage.error('获取项目列表失败')
   } finally {
@@ -171,7 +173,7 @@ const fetchSports = async () => {
 
 // 搜索
 const handleSearch = () => {
-  fetchSports()
+  applyFilters()
 }
 
 // 重置
@@ -180,7 +182,15 @@ const handleReset = () => {
     type: '',
     gender: ''
   })
-  fetchSports()
+  applyFilters()
+}
+
+// 本地过滤
+const applyFilters = () => {
+  let list = sportsList.value.slice()
+  if (searchForm.type) list = list.filter(i => i.type === searchForm.type)
+  if (searchForm.gender) list = list.filter(i => i.gender === searchForm.gender)
+  displaySports.value = list
 }
 
 // 新增

@@ -18,7 +18,12 @@ const routes = [
     children: [
       {
         path: '',
-        redirect: '/dashboard/sports'
+        redirect: '/dashboard/overview'
+      },
+      {
+        path: 'overview',
+        name: 'Overview',
+        component: () => import('@/views/Overview.vue')
       },
       {
         path: 'sports',
@@ -29,6 +34,26 @@ const routes = [
         path: 'registrations',
         name: 'Registrations',
         component: () => import('@/views/Registrations.vue')
+      },
+      {
+        path: 'analytics',
+        name: 'Analytics',
+        component: () => import('@/views/Analytics.vue')
+      },
+      {
+        path: 'notifications',
+        name: 'Notifications',
+        component: () => import('@/views/Notifications.vue')
+      },
+      {
+        path: 'classes',
+        name: 'Classes',
+        component: () => import('@/views/Classes.vue')
+      },
+      {
+        path: 'scoreboard',
+        name: 'Scoreboard',
+        component: () => import('@/views/Scoreboard.vue')
       },
       {
         path: 'users',

@@ -14,6 +14,14 @@
           text-color="#bfcbd9"
           active-text-color="#409EFF"
         >
+          <el-menu-item index="/dashboard/overview">
+            <el-icon><DataBoard /></el-icon>
+            <span>总览</span>
+          </el-menu-item>
+          <el-menu-item index="/dashboard/notifications">
+            <el-icon><Bell /></el-icon>
+            <span>公告通知</span>
+          </el-menu-item>
           <el-menu-item index="/dashboard/sports">
             <el-icon><Trophy /></el-icon>
             <span>运动项目管理</span>
@@ -22,6 +30,21 @@
           <el-menu-item index="/dashboard/registrations">
             <el-icon><Document /></el-icon>
             <span>报名管理</span>
+          </el-menu-item>
+          
+          <el-menu-item index="/dashboard/analytics">
+            <el-icon><TrendCharts /></el-icon>
+            <span>数据分析</span>
+          </el-menu-item>
+          
+          <el-menu-item index="/dashboard/classes">
+            <el-icon><Histogram /></el-icon>
+            <span>班级参与度</span>
+          </el-menu-item>
+          
+          <el-menu-item index="/dashboard/scoreboard">
+            <el-icon><Medal /></el-icon>
+            <span>成绩榜</span>
           </el-menu-item>
           
           <el-menu-item v-if="userInfo.role === 'ADMIN'" index="/dashboard/users">
@@ -67,9 +90,9 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, onErrorCaptured } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { ElMessageBox } from 'element-plus'
+import { ElMessageBox, ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import { getRoleName } from '@/utils/auth'
 
@@ -79,15 +102,20 @@ const authStore = useAuthStore()
 
 const userInfo = computed(() => authStore.userInfo)
 
-const currentRouteName = computed(() => {
-  const routeMap = {
-    'Sports': '运动项目管理',
-    'Registrations': '报名管理',
-    'Users': '用户管理',
-    'Profile': '个人中心'
-  }
-  return routeMap[route.name] || '首页'
-})
+  const currentRouteName = computed(() => {
+    const routeMap = {
+      'Overview': '总览',
+      'Notifications': '公告通知',
+      'Sports': '运动项目管理',
+      'Registrations': '报名管理',
+      'Analytics': '数据分析',
+      'Classes': '班级参与度',
+      'Scoreboard': '成绩榜',
+      'Users': '用户管理',
+      'Profile': '个人中心'
+    }
+    return routeMap[route.name] || '首页'
+  })
 
 const handleLogout = async () => {
   try {
@@ -100,6 +128,14 @@ const handleLogout = async () => {
     // 用户取消退出
   }
 }
+
+// 捕获子路由页面错误，避免整页白屏
+onErrorCaptured((err) => {
+  try { ElMessage.error('页面发生错误，已自动恢复') } catch {}
+  console.error('Captured error in Dashboard:', err)
+  // 阻止错误继续向上冒泡
+  return false
+})
 </script>
 
 <style scoped>

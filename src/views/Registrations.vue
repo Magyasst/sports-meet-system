@@ -4,9 +4,37 @@
       <h2>报名管理</h2>
     </div>
 
+    <!-- 搜索筛选 -->
+    <el-card class="search-card">
+      <el-form :model="searchForm" inline>
+        <el-form-item label="状态">
+          <el-select v-model="searchForm.status" placeholder="全部" clearable style="min-width: 160px">
+            <el-option label="待审核" value="PENDING" />
+            <el-option label="已通过" value="APPROVED" />
+            <el-option label="已拒绝" value="REJECTED" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="项目">
+          <el-select v-model="searchForm.sportName" placeholder="全部" clearable filterable style="min-width: 200px">
+            <el-option v-for="name in sportNameOptions" :key="name" :label="name" :value="name" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="班级">
+          <el-input v-model="searchForm.className" placeholder="按班级模糊搜索" style="min-width: 200px" />
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" @click="handleSearch">搜索</el-button>
+          <el-button @click="handleReset">重置</el-button>
+        </el-form-item>
+      </el-form>
+    </el-card>
+
     <!-- 报名列表 -->
     <el-card>
-      <el-table :data="registrationsList" v-loading="loading">
+      <template v-if="!loading && displayList.length === 0">
+        <el-empty description="暂无报名" />
+      </template>
+      <el-table :data="displayList" v-loading="loading">
         <el-table-column prop="studentName" label="学生姓名" />
         <el-table-column prop="className" label="班级" />
         <el-table-column prop="sportName" label="运动项目" />
@@ -17,10 +45,18 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="result" label="比赛结果" />
-        <el-table-column prop="score" label="得分" />
-        <el-table-column prop="ranking" label="名次" />
-        <el-table-column prop="registerTime" label="报名时间" />
+        <el-table-column label="比赛结果">
+          <template #default="{ row }">{{ row.result ?? '—' }}</template>
+        </el-table-column>
+        <el-table-column label="得分" width="100">
+          <template #default="{ row }">{{ row.score ?? '—' }}</template>
+        </el-table-column>
+        <el-table-column label="名次" width="100">
+          <template #default="{ row }">{{ row.ranking ?? '—' }}</template>
+        </el-table-column>
+        <el-table-column label="报名时间">
+          <template #default="{ row }">{{ formatDate(row.registerTime) }}</template>
+        </el-table-column>
         <el-table-column label="操作" width="200" v-if="userInfo.role !== 'STUDENT'">
           <template #default="{ row }">
             <el-button
@@ -85,6 +121,8 @@ const userInfo = computed(() => authStore.userInfo)
 
 const loading = ref(false)
 const registrationsList = ref([])
+const displayList = ref([])
+const sportNameOptions = ref([])
 const resultDialogVisible = ref(false)
 const resultFormRef = ref()
 const currentRegistration = ref(null)
@@ -94,6 +132,13 @@ const resultForm = reactive({
   score: 0,
   ranking: 0
 })
+
+const formatDate = (ts) => {
+  if (!ts) return '—'
+  try {
+    return new Date(ts).toLocaleString()
+  } catch { return '—' }
+}
 
 const getStatusType = (status) => {
   const typeMap = {
@@ -114,7 +159,9 @@ const fetchRegistrations = async () => {
     } else {
       response = await registrationApi.getRegistrationDetails()
     }
-    registrationsList.value = response
+    registrationsList.value = Array.isArray(response) ? response : []
+    sportNameOptions.value = Array.from(new Set((registrationsList.value || []).map(i => i.sportName).filter(Boolean)))
+    applyFilters()
   } catch (error) {
     ElMessage.error('获取报名列表失败')
   } finally {
@@ -210,3 +257,22 @@ onMounted(() => {
   margin-bottom: 20px;
 }
 </style>
+const searchForm = reactive({
+  status: '',
+  sportName: '',
+  className: ''
+})
+
+const applyFilters = () => {
+  let list = registrationsList.value.slice()
+  if (searchForm.status) list = list.filter(i => i.status === searchForm.status)
+  if (searchForm.sportName) list = list.filter(i => (i.sportName || '') === searchForm.sportName)
+  if (searchForm.className) list = list.filter(i => (i.className || '').includes(searchForm.className))
+  displayList.value = list
+}
+
+const handleSearch = () => applyFilters()
+const handleReset = () => {
+  Object.assign(searchForm, { status: '', sportName: '', className: '' })
+  applyFilters()
+}
