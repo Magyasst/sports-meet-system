@@ -5,8 +5,8 @@
     </div>
 
     <!-- 搜索筛选 -->
-    <el-card class="search-card">
-      <el-form :model="searchForm" inline>
+<el-card class="search-card">
+  <el-form :model="searchForm" inline>
         <el-form-item label="状态">
           <el-select v-model="searchForm.status" placeholder="全部" clearable style="min-width: 160px">
             <el-option label="待审核" value="PENDING" />
@@ -25,9 +25,9 @@
         <el-form-item>
           <el-button type="primary" @click="handleSearch">搜索</el-button>
           <el-button @click="handleReset">重置</el-button>
-        </el-form-item>
-      </el-form>
-    </el-card>
+      </el-form-item>
+    </el-form>
+  </el-card>
 
     <!-- 报名列表 -->
     <el-card>
@@ -123,6 +123,11 @@ const loading = ref(false)
 const registrationsList = ref([])
 const displayList = ref([])
 const sportNameOptions = ref([])
+const searchForm = reactive({
+  status: '',
+  sportName: '',
+  className: ''
+})
 const resultDialogVisible = ref(false)
 const resultFormRef = ref()
 const currentRegistration = ref(null)
@@ -149,17 +154,33 @@ const getStatusType = (status) => {
   return typeMap[status] || 'info'
 }
 
+// 应用筛选
+const applyFilters = () => {
+  const list = Array.isArray(registrationsList.value) ? registrationsList.value : []
+  const { status, sportName, className } = searchForm
+  let filtered = list
+  if (status) filtered = filtered.filter(item => item.status === status)
+  if (sportName) filtered = filtered.filter(item => item.sportName === sportName)
+  if (className && className.trim()) {
+    const q = className.trim().toLowerCase()
+    filtered = filtered.filter(item => (item.className || '').toLowerCase().includes(q))
+  }
+  displayList.value = filtered
+}
+
 // 获取报名列表
 const fetchRegistrations = async () => {
   loading.value = true
   try {
-    let response
+    // 统一使用详情接口，学生角色在前端过滤自己的报名
+    const response = await registrationApi.getRegistrationDetails()
+    const rawList = Array.isArray(response) ? response : []
     if (userInfo.value.role === 'STUDENT') {
-      response = await registrationApi.getRegistrationsByStudentId(userInfo.value.id)
+      const sid = userInfo.value?.id
+      registrationsList.value = rawList.filter(i => (i.studentId ?? i.student_id) === sid)
     } else {
-      response = await registrationApi.getRegistrationDetails()
+      registrationsList.value = rawList
     }
-    registrationsList.value = Array.isArray(response) ? response : []
     sportNameOptions.value = Array.from(new Set((registrationsList.value || []).map(i => i.sportName).filter(Boolean)))
     applyFilters()
   } catch (error) {
@@ -167,6 +188,18 @@ const fetchRegistrations = async () => {
   } finally {
     loading.value = false
   }
+}
+
+// 搜索与重置
+const handleSearch = () => {
+  applyFilters()
+}
+
+const handleReset = () => {
+  searchForm.status = ''
+  searchForm.sportName = ''
+  searchForm.className = ''
+  applyFilters()
 }
 
 // 审核通过
@@ -223,22 +256,19 @@ const handleRecordResult = (row) => {
 // 提交成绩
 const handleSubmitResult = async () => {
   if (!resultFormRef.value) return
-  
-  await resultFormRef.value.validate(async (valid) => {
-    if (valid) {
-      try {
-        const updateData = {
-          ...currentRegistration.value,
-          ...resultForm
-        }
-        
-        await registrationApi.updateRegistration(updateData)
-        ElMessage.success('成绩记录成功')
-        resultDialogVisible.value = false
-        fetchRegistrations()
-      } catch (error) {
-        ElMessage.error('成绩记录失败')
+  resultFormRef.value.validate(async (valid) => {
+    if (!valid) return
+    try {
+      const updateData = {
+        ...currentRegistration.value,
+        ...resultForm
       }
+      await registrationApi.updateRegistration(updateData)
+      ElMessage.success('成绩记录成功')
+      resultDialogVisible.value = false
+      fetchRegistrations()
+    } catch (error) {
+      ElMessage.error('成绩记录失败')
     }
   })
 }
