@@ -1,0 +1,284 @@
+<template>
+  <div class="sports-container">
+    <div class="page-header">
+      <h2>运动项目管理</h2>
+      <el-button
+        v-if="userInfo.role === 'ADMIN' || userInfo.role === 'TEACHER'"
+        type="primary"
+        @click="handleAdd"
+      >
+        <el-icon><Plus /></el-icon>
+        新增项目
+      </el-button>
+    </div>
+
+    <!-- 搜索条件 -->
+    <el-card class="search-card">
+      <el-form :model="searchForm" inline>
+        <el-form-item label="项目类型">
+          <el-select v-model="searchForm.type" placeholder="请选择类型" clearable>
+            <el-option label="田赛" value="田赛" />
+            <el-option label="径赛" value="径赛" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="性别">
+          <el-select v-model="searchForm.gender" placeholder="请选择性别" clearable>
+            <el-option label="男子" value="男子" />
+            <el-option label="女子" value="女子" />
+          </el-select>
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" @click="handleSearch">搜索</el-button>
+          <el-button @click="handleReset">重置</el-button>
+        </el-form-item>
+      </el-form>
+    </el-card>
+
+    <!-- 项目列表 -->
+    <el-card>
+      <el-table :data="sportsList" v-loading="loading">
+        <el-table-column prop="name" label="项目名称" />
+        <el-table-column prop="type" label="类型" />
+        <el-table-column prop="gender" label="性别" />
+        <el-table-column prop="maxParticipants" label="最大报名人数" />
+        <el-table-column prop="description" label="描述" />
+        <el-table-column label="状态">
+          <template #default="{ row }">
+            <el-tag :type="row.status === 1 ? 'success' : 'danger'">
+              {{ row.status === 1 ? '启用' : '禁用' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="200">
+          <template #default="{ row }">
+            <el-button
+              v-if="userInfo.role === 'STUDENT'"
+              type="primary"
+              size="small"
+              @click="handleRegister(row)"
+            >
+              报名
+            </el-button>
+            <el-button
+              v-if="userInfo.role === 'ADMIN' || userInfo.role === 'TEACHER'"
+              type="primary"
+              size="small"
+              @click="handleEdit(row)"
+            >
+              编辑
+            </el-button>
+            <el-button
+              v-if="userInfo.role === 'ADMIN'"
+              type="danger"
+              size="small"
+              @click="handleDelete(row)"
+            >
+              删除
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+
+    <!-- 新增/编辑对话框 -->
+    <el-dialog
+      :title="dialogTitle"
+      v-model="dialogVisible"
+      width="500px"
+    >
+      <el-form :model="form" :rules="rules" ref="formRef" label-width="100px">
+        <el-form-item label="项目名称" prop="name">
+          <el-input v-model="form.name" />
+        </el-form-item>
+        <el-form-item label="类型" prop="type">
+          <el-select v-model="form.type">
+            <el-option label="田赛" value="田赛" />
+            <el-option label="径赛" value="径赛" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="性别" prop="gender">
+          <el-select v-model="form.gender">
+            <el-option label="男子" value="男子" />
+            <el-option label="女子" value="女子" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="最大人数" prop="maxParticipants">
+          <el-input-number v-model="form.maxParticipants" :min="1" />
+        </el-form-item>
+        <el-form-item label="描述" prop="description">
+          <el-input v-model="form.description" type="textarea" :rows="3" />
+        </el-form-item>
+      </el-form>
+      
+      <template #footer>
+        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="handleSubmit">确定</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, onMounted, computed } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { useAuthStore } from '@/stores/auth'
+import { sportApi } from '@/api/sport'
+import { registrationApi } from '@/api/registration'
+
+const authStore = useAuthStore()
+const userInfo = computed(() => authStore.userInfo)
+
+const loading = ref(false)
+const sportsList = ref([])
+const dialogVisible = ref(false)
+const formRef = ref()
+const isEdit = ref(false)
+
+const searchForm = reactive({
+  type: '',
+  gender: ''
+})
+
+const form = reactive({
+  name: '',
+  type: '',
+  gender: '',
+  maxParticipants: 10,
+  description: ''
+})
+
+const rules = {
+  name: [{ required: true, message: '请输入项目名称', trigger: 'blur' }],
+  type: [{ required: true, message: '请选择类型', trigger: 'change' }],
+  gender: [{ required: true, message: '请选择性别', trigger: 'change' }],
+  maxParticipants: [{ required: true, message: '请输入最大人数', trigger: 'blur' }]
+}
+
+const dialogTitle = computed(() => isEdit.value ? '编辑项目' : '新增项目')
+
+// 获取项目列表
+const fetchSports = async () => {
+  loading.value = true
+  try {
+    const response = await sportApi.getSports()
+    sportsList.value = response
+  } catch (error) {
+    ElMessage.error('获取项目列表失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+// 搜索
+const handleSearch = () => {
+  fetchSports()
+}
+
+// 重置
+const handleReset = () => {
+  Object.assign(searchForm, {
+    type: '',
+    gender: ''
+  })
+  fetchSports()
+}
+
+// 新增
+const handleAdd = () => {
+  isEdit.value = false
+  Object.assign(form, {
+    name: '',
+    type: '',
+    gender: '',
+    maxParticipants: 10,
+    description: ''
+  })
+  dialogVisible.value = true
+}
+
+// 编辑
+const handleEdit = (row) => {
+  isEdit.value = true
+  Object.assign(form, { ...row })
+  dialogVisible.value = true
+}
+
+// 删除
+const handleDelete = async (row) => {
+  try {
+    await ElMessageBox.confirm(`确定要删除项目"${row.name}"吗？`, '提示', {
+      type: 'warning'
+    })
+    await sportApi.deleteSport(row.id)
+    ElMessage.success('删除成功')
+    fetchSports()
+  } catch {
+    // 用户取消删除
+  }
+}
+
+// 报名
+const handleRegister = async (row) => {
+  try {
+    await ElMessageBox.confirm(`确定要报名"${row.name}"吗？`, '提示', {
+      type: 'warning'
+    })
+    
+    const registrationData = {
+      studentId: userInfo.value.id,
+      sportId: row.id
+    }
+    
+    await registrationApi.registerSport(registrationData)
+    ElMessage.success('报名成功，等待审核')
+  } catch (error) {
+    if (error !== 'cancel') {
+      ElMessage.error('报名失败')
+    }
+  }
+}
+
+// 提交表单
+const handleSubmit = async () => {
+  if (!formRef.value) return
+  
+  await formRef.value.validate(async (valid) => {
+    if (valid) {
+      try {
+        if (isEdit.value) {
+          await sportApi.updateSport(form)
+          ElMessage.success('更新成功')
+        } else {
+          await sportApi.addSport(form)
+          ElMessage.success('新增成功')
+        }
+        dialogVisible.value = false
+        fetchSports()
+      } catch (error) {
+        ElMessage.error(isEdit.value ? '更新失败' : '新增失败')
+      }
+    }
+  })
+}
+
+onMounted(() => {
+  fetchSports()
+})
+</script>
+
+<style scoped>
+.sports-container {
+  padding: 20px;
+}
+
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.search-card {
+  margin-bottom: 20px;
+}
+</style>
