@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.sportsmeet.mapper.RegistrationMapper">
+    
+    <resultMap id="BaseResultMap" type="com.sportsmeet.entity.Registration">
+        <id column="id" property="id"/>
+        <result column="student_id" property="studentId"/>
+        <result column="sport_id" property="sportId"/>
+        <result column="status" property="status"/>
+        <result column="result" property="result"/>
+        <result column="score" property="score"/>
+        <result column="ranking" property="ranking"/>
+        <result column="register_time" property="registerTime"/>
+        <result column="update_time" property="updateTime"/>
+    </resultMap>
+    
+    <resultMap id="RegistrationResultMap" type="com.sportsmeet.entity.Registration" extends="BaseResultMap">
+        <result column="real_name" property="studentName"/>
+        <result column="class_name" property="className"/>
+        <result column="sport_name" property="sportName"/>
+    </resultMap>
+    
+    <sql id="Base_Column_List">
+        id, student_id, sport_id, status, result, score, ranking, register_time, update_time
+    </sql>
+    
+    <select id="selectAll" resultMap="BaseResultMap">
+        select 
+        <include refid="Base_Column_List"/>
+        from registration
+    </select>
+    
+    <select id="selectById" parameterType="java.lang.Long" resultMap="BaseResultMap">
+        select 
+        <include refid="Base_Column_List"/>
+        from registration
+        where id = #{id}
+    </select>
+    
+    <select id="selectByStudentId" parameterType="java.lang.Long" resultMap="BaseResultMap">
+        select 
+        <include refid="Base_Column_List"/>
+        from registration
+        where student_id = #{studentId}
+    </select>
+    
+    <select id="selectBySportId" parameterType="java.lang.Long" resultMap="BaseResultMap">
+        select 
+        <include refid="Base_Column_List"/>
+        from registration
+        where sport_id = #{sportId}
+    </select>
+    
+    <insert id="insert" parameterType="com.sportsmeet.entity.Registration">
+        insert into registration (
+            student_id, sport_id, status, result, score, ranking, register_time, update_time
+        ) values (
+            #{studentId}, #{sportId}, #{status}, #{result}, #{score}, #{ranking}, 
+            now(), now()
+        )
+    </insert>
+    
+    <update id="update" parameterType="com.sportsmeet.entity.Registration">
+        update registration
+        <set>
+            <if test="studentId != null">student_id = #{studentId},</if>
+            <if test="sportId != null">sport_id = #{sportId},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="result != null">result = #{result},</if>
+            <if test="score != null">score = #{score},</if>
+            <if test="ranking != null">ranking = #{ranking},</if>
+            update_time = now()
+        </set>
+        where id = #{id}
+    </update>
+    
+    <delete id="delete" parameterType="java.lang.Long">
+        delete from registration
+        where id = #{id}
+    </delete>
+    
+    <select id="countBySportId" parameterType="java.lang.Long" resultType="java.lang.Integer">
+        select count(*)
+        from registration
+        where sport_id = #{sportId}
+    </select>
+    
+    <select id="selectWithDetails" resultMap="RegistrationResultMap">
+        select 
+        r.*, u.real_name, u.class_name, s.name as sport_name
+        from registration r
+        left join user u on r.student_id = u.id
+        left join sport s on r.sport_id = s.id
+    </select>
+</mapper>

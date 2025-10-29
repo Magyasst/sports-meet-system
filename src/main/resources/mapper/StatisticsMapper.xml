@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.sportsmeet.mapper.StatisticsMapper">
+
+    <select id="getRegistrationStats" resultType="map">
+        SELECT
+            s.name as sportName,
+            COUNT(r.id) as registrationCount,
+            s.max_participants as maxParticipants,
+            s.gender as gender
+        FROM sport s
+                 LEFT JOIN registration r ON s.id = r.sport_id AND r.status = 'APPROVED'
+        GROUP BY s.id, s.name, s.max_participants, s.gender
+        ORDER BY registrationCount DESC
+    </select>
+
+    <select id="getSportParticipationStats" resultType="map">
+        SELECT
+            s.name as sportName,
+            s.type as sportType,
+            s.gender as gender,
+            COUNT(DISTINCT r.student_id) as participantCount,
+            COUNT(r.id) as totalRegistrations
+        FROM sport s
+                 LEFT JOIN registration r ON s.id = r.sport_id
+        GROUP BY s.id, s.name, s.type, s.gender
+    </select>
+
+    <select id="getClassParticipationStats" resultType="map">
+        SELECT
+            u.class_name as className,
+            COUNT(DISTINCT u.id) as studentCount,
+            COUNT(r.id) as registrationCount,
+            COUNT(CASE WHEN r.status = 'APPROVED' THEN 1 END) as approvedCount
+        FROM `user` u
+                 LEFT JOIN registration r ON u.id = r.student_id
+        WHERE u.role = 'STUDENT' AND u.class_name IS NOT NULL
+        GROUP BY u.class_name
+        ORDER BY registrationCount DESC
+    </select>
+
+    <select id="getScoreStats" resultType="map">
+        SELECT
+            s.name as sportName,
+            AVG(r.score) as avgScore,
+            MAX(r.score) as maxScore,
+            MIN(r.score) as minScore,
+            COUNT(r.id) as recordCount
+        FROM sport s
+                 LEFT JOIN registration r ON s.id = r.sport_id AND r.score IS NOT NULL
+        GROUP BY s.id, s.name
+        HAVING recordCount > 0
+    </select>
+
+    <select id="getGenderParticipationRatio" resultType="map">
+        SELECT
+            COUNT(DISTINCT CASE WHEN u.gender = '男' THEN u.id END) as maleCount,
+            COUNT(DISTINCT CASE WHEN u.gender = '女' THEN u.id END) as femaleCount,
+            COUNT(DISTINCT u.id) as totalCount
+        FROM `user` u
+                 INNER JOIN registration r ON u.id = r.student_id
+        WHERE u.role = 'STUDENT'
+    </select>
+
+    <select id="getSportTypeDistribution" resultType="map">
+        SELECT
+            s.type as sportType,
+            s.gender as gender,
+            COUNT(DISTINCT s.id) as sportCount,
+            COUNT(DISTINCT r.student_id) as participantCount
+        FROM sport s
+                 LEFT JOIN registration r ON s.id = r.sport_id AND r.status = 'APPROVED'
+        GROUP BY s.type, s.gender
+    </select>
+
+</mapper>
