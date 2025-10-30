@@ -57,18 +57,22 @@ const initChart = (labels, values) => {
   })
 }
 
-const loadData = async () => {
-  try {
-    loading.table = true
-    loading.chart = true
-    const res = await statisticsApi.getClassParticipationStats()
-    const list = Array.isArray(res) ? res : (res?.items || [])
-    const normalized = list.map(i => ({ className: i.className || i.name || '', count: i.count || i.value || 0 }))
-    tableData.value = normalized
-    const labels = normalized.map(i => i.className)
-    const values = normalized.map(i => i.count)
-    await nextTick()
-    initChart(labels, values)
+  const loadData = async () => {
+    try {
+      loading.table = true
+      loading.chart = true
+      const res = await statisticsApi.getClassParticipationStats()
+      const list = Array.isArray(res) ? res : (res?.items || [])
+      // 使用后端提供的 approvedCount（已通过报名人数）作为参与度，以反映“成功报名”的学生
+      const normalized = list.map(i => ({
+        className: i.className || i.name || '',
+        count: Number(i.approvedCount ?? i.registrationCount ?? i.count ?? i.value ?? 0)
+      }))
+      tableData.value = normalized
+      const labels = normalized.map(i => i.className)
+      const values = normalized.map(i => i.count)
+      await nextTick()
+      initChart(labels, values)
   } catch (e) {
     await nextTick()
     initChart([], [])

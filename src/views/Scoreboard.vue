@@ -5,6 +5,15 @@
   </div>
 
   <el-card shadow="hover" v-loading="loading">
+    <div style="margin-bottom: 12px; display: flex; gap: 12px; align-items: center;">
+      <el-form :inline="true">
+        <el-form-item label="运动项目">
+          <el-select v-model="searchForm.sportName" placeholder="全部项目" clearable style="width: 220px" @change="applyFilter">
+            <el-option v-for="name in sportNameOptions" :key="name" :label="name" :value="name" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+    </div>
     <template v-if="!loading && rows.length === 0">
       <el-empty description="暂无成绩数据" />
     </template>
@@ -21,12 +30,15 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { registrationApi } from '@/api/registration'
 
 const loading = ref(false)
 const rows = ref([])
+const allRows = ref([])
+const sportNameOptions = ref([])
+const searchForm = reactive({ sportName: '' })
 
 // 将报名详情转为成绩榜行
 const normalize = (item) => ({
@@ -56,7 +68,12 @@ const buildScoreboard = (list) => {
       result.push(item)
     })
   })
-  return result.map(normalize)
+  // 排序：优先按运动项目分组内的名次，再整体按项目名称稳定排序
+  const normalized = result.map(normalize)
+  return normalized.sort((a, b) => {
+    if (a.sportName === b.sportName) return (a.ranking ?? 9999) - (b.ranking ?? 9999)
+    return a.sportName.localeCompare(b.sportName)
+  })
 }
 
 const loadScores = async () => {
@@ -64,11 +81,23 @@ const loadScores = async () => {
   try {
     const res = await registrationApi.getRegistrationDetails()
     const list = Array.isArray(res) ? res : []
-    rows.value = buildScoreboard(list)
+    const processed = buildScoreboard(list)
+    allRows.value = processed
+    sportNameOptions.value = Array.from(new Set(processed.map(i => i.sportName).filter(Boolean)))
+    applyFilter()
   } catch (e) {
     ElMessage.error('获取成绩数据失败')
   } finally {
     loading.value = false
+  }
+}
+
+const applyFilter = () => {
+  const name = (searchForm.sportName || '').trim()
+  if (!name) {
+    rows.value = allRows.value.slice()
+  } else {
+    rows.value = allRows.value.filter(i => i.sportName === name)
   }
 }
 
