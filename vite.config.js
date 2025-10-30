@@ -10,6 +10,7 @@ export default defineConfig({
       '/api': {
         target: 'http://localhost:8080',
         changeOrigin: true,
+        // 保持 /api 前缀，与后端 context-path '/api' 对齐
         rewrite: (path) => path.replace(/^\/api/, '/api')
       }
     }

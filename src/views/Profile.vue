@@ -2,6 +2,12 @@
   <div class="profile-container">
     <div class="page-header">
       <h2>个人中心</h2>
+      <div class="actions">
+        <el-button link @click="handleRefresh">
+          <el-icon><Refresh /></el-icon>
+          刷新数据
+        </el-button>
+      </div>
     </div>
 
     <div class="profile-grid">
@@ -13,6 +19,11 @@
             <div class="name-row">
               <span class="name">{{ form.realName || form.username }}</span>
               <el-tag size="small" :type="roleTagType">{{ getRoleName(form.role) }}</el-tag>
+              <el-tooltip content="复制用户ID" placement="top">
+                <el-button link size="small" @click="copyUserId">
+                  <el-icon><CopyDocument /></el-icon>
+                </el-button>
+              </el-tooltip>
             </div>
             <div class="meta">
               <span v-if="form.role === 'STUDENT'">班级：{{ form.className || '—' }}</span>
@@ -87,6 +98,38 @@
             </el-form-item>
           </el-form>
         </el-card>
+
+        <el-card shadow="never" v-loading="loadingRecent">
+          <div class="card-title">近期报名与成绩</div>
+          <template v-if="recentRegs.length === 0">
+            <el-empty description="暂无近期记录" />
+          </template>
+          <el-table :data="recentRegs" size="small">
+            <el-table-column prop="sportName" label="项目" />
+            <el-table-column label="状态" width="120">
+              <template #default="{ row }">
+                <el-tag :type="getStatusType(row.status)">{{ getRegistrationStatusName(row.status) }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="score" label="得分" width="100" />
+            <el-table-column prop="ranking" label="名次" width="100" />
+            <el-table-column prop="timeText" label="时间" width="180" />
+          </el-table>
+        </el-card>
+
+        <el-card shadow="never" v-loading="loadingNotify">
+          <div class="card-title">通知摘要</div>
+          <div class="notify-header">
+            <el-tag type="warning">未读：{{ notifySummary.unread }}</el-tag>
+            <el-button link type="primary" @click="$router.push('/dashboard/notifications')">查看全部</el-button>
+          </div>
+          <ul class="notify-list">
+            <li v-for="(n, idx) in notifySummary.latest" :key="idx">
+              <span class="n-title">{{ n.title || '无标题' }}</span>
+              <span class="n-time">{{ n.timeText }}</span>
+            </li>
+          </ul>
+        </el-card>
       </div>
     </div>
   </div>
@@ -99,6 +142,8 @@ import { useAuthStore } from '@/stores/auth'
 import { userApi } from '@/api/user'
 import { registrationApi } from '@/api/registration'
 import { getRoleName } from '@/utils/auth'
+import { notificationApi } from '@/api/notification'
+import { CopyDocument, Refresh } from '@element-plus/icons-vue'
 
 const authStore = useAuthStore()
 const formRef = ref()
@@ -152,6 +197,10 @@ const roleTagType = computed(() => {
 })
 
 const metrics = reactive({ total: 0, approved: 0, pending: 0 })
+const recentRegs = ref([])
+const loadingRecent = ref(false)
+const notifySummary = reactive({ unread: 0, latest: [] })
+const loadingNotify = ref(false)
 
 // 加载用户信息
 const loadUserInfo = () => {
@@ -172,9 +221,80 @@ const loadMyMetrics = async () => {
     metrics.total = list.length
     metrics.approved = list.filter(i => i.status === 'APPROVED').length
     metrics.pending = list.filter(i => i.status === 'PENDING').length
+    // 近期报名与成绩（最多6条，按时间降序）
+    loadingRecent.value = true
+    try {
+      const sorted = list.slice().sort((a, b) => (b.registerTime ?? b.createTime ?? 0) - (a.registerTime ?? a.createTime ?? 0))
+      recentRegs.value = sorted.slice(0, 6).map(i => ({
+        sportName: getSportName(i),
+        status: i.status || 'PENDING',
+        score: i.score ?? '—',
+        ranking: i.ranking ?? '—',
+        timeText: formatDate(i.registerTime ?? i.createTime)
+      }))
+    } finally {
+      loadingRecent.value = false
+    }
   } catch {
     // 后端未就绪时的示例数据（大学生风格）
     Object.assign(metrics, { total: 6, approved: 4, pending: 2 })
+    recentRegs.value = [
+      { sportName: '100米', status: 'APPROVED', score: 12.3, ranking: 1, timeText: '—' },
+      { sportName: '跳远', status: 'PENDING', score: '—', ranking: '—', timeText: '—' }
+    ]
+  }
+}
+
+// 通知摘要
+const loadNotificationSummary = async () => {
+  try {
+    loadingNotify.value = true
+    const uid = authStore.userInfo?.id
+    if (!uid) return
+    const list = await notificationApi.getMyNotifications(uid)
+    const arr = Array.isArray(list) ? list : []
+    notifySummary.unread = arr.filter(i => !i.read && i.read !== 1).length
+    notifySummary.latest = arr.slice(0, 3).map(i => ({
+      title: i.title || i.type || '—',
+      timeText: formatDate(i.createTime || i.time || i.updatedAt)
+    }))
+  } catch {
+    notifySummary.unread = 0
+    notifySummary.latest = []
+  } finally {
+    loadingNotify.value = false
+  }
+}
+
+// 工具函数与便捷功能
+const formatDate = (ts) => {
+  if (!ts) return '—'
+  try {
+    const d = new Date(ts)
+    return isNaN(d.getTime()) ? '—' : d.toLocaleString()
+  } catch { return '—' }
+}
+
+const getRegistrationStatusName = (s) => ({
+  PENDING: '待审核',
+  APPROVED: '已通过',
+  REJECTED: '已拒绝',
+  CANCELLED: '已取消'
+}[s] || s || '—')
+
+const getStatusType = (s) => (
+  s === 'APPROVED' ? 'success' :
+  s === 'REJECTED' ? 'danger' :
+  s === 'CANCELLED' ? 'info' : 'warning'
+)
+
+const copyUserId = async () => {
+  try {
+    const id = authStore.userInfo?.id
+    await navigator.clipboard.writeText(String(id ?? ''))
+    ElMessage.success('用户ID已复制')
+  } catch {
+    ElMessage.error('复制失败')
   }
 }
 
@@ -214,7 +334,14 @@ const handleChangePassword = async () => {
 onMounted(() => {
   loadUserInfo()
   loadMyMetrics()
+  loadNotificationSummary()
 })
+
+const handleRefresh = () => {
+  loadUserInfo()
+  loadMyMetrics()
+  loadNotificationSummary()
+}
 </script>
 
 <style scoped>
@@ -224,7 +351,11 @@ onMounted(() => {
 
 .page-header {
   margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
+.page-header .actions { display: flex; align-items: center; gap: 8px; }
 
 .profile-grid {
   display: grid;
@@ -273,4 +404,18 @@ onMounted(() => {
 .quick-actions { margin-top: 10px; display: flex; gap: 8px; }
 
 .forms-column .card-title { font-weight: 600; margin-bottom: 8px; }
+.notify-header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.notify-list { list-style: none; padding: 0; margin: 0; }
+.notify-list li { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dashed #eee; }
+.n-title { max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.n-time { color: #999; font-size: 12px; }
 </style>
+const getSportName = (i) => {
+  try {
+    return (
+      i.sportName || i.sport_name || i.sportTitle || i.sport_title ||
+      i.sport?.name || i.sport?.title || i.sport?.sportName ||
+      i.sport || '—'
+    )
+  } catch { return '—' }
+}

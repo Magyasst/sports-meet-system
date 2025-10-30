@@ -2,7 +2,25 @@
   <div class="scoreboard-container">
   <div class="page-header">
     <h2>成绩榜</h2>
+    <div class="actions">
+      <el-button link @click="handleRefresh">
+        <el-icon><Refresh /></el-icon>
+        刷新数据
+      </el-button>
+      <el-button link @click="exportCSV" :disabled="rows.length===0">
+        <el-icon><Download /></el-icon>
+        导出CSV
+      </el-button>
+    </div>
   </div>
+
+  <!-- 摘要指标 -->
+  <el-row :gutter="16" class="metrics-row">
+    <el-col :span="6"><el-card class="metric-card"><div class="card-title">榜单条目</div><div class="stat-number">{{ metrics.items }}</div></el-card></el-col>
+    <el-col :span="6"><el-card class="metric-card"><div class="card-title">项目数量</div><div class="stat-number">{{ metrics.sports }}</div></el-card></el-col>
+    <el-col :span="6"><el-card class="metric-card"><div class="card-title">平均得分</div><div class="stat-number">{{ metrics.avgScore }}</div></el-card></el-col>
+    <el-col :span="6"><el-card class="metric-card"><div class="card-title">最高分</div><div class="stat-number">{{ metrics.topScore }}</div></el-card></el-col>
+  </el-row>
 
   <el-card shadow="hover" v-loading="loading">
     <div style="margin-bottom: 12px; display: flex; gap: 12px; align-items: center;">
@@ -18,7 +36,11 @@
       <el-empty description="暂无成绩数据" />
     </template>
     <el-table :data="rows" style="width: 100%">
-      <el-table-column prop="ranking" label="名次" width="80" />
+      <el-table-column prop="ranking" label="名次" width="100">
+        <template #default="{ row }">
+          <el-tag :type="rankTagType(row.ranking)" effect="dark">{{ row.ranking }}</el-tag>
+        </template>
+      </el-table-column>
       <el-table-column prop="studentName" label="学生姓名" width="140" />
       <el-table-column prop="className" label="班级" width="140" />
       <el-table-column prop="sportName" label="运动项目" />
@@ -30,7 +52,8 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, computed } from 'vue'
+import { Refresh, Download } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { registrationApi } from '@/api/registration'
 
@@ -43,9 +66,9 @@ const searchForm = reactive({ sportName: '' })
 // 将报名详情转为成绩榜行
 const normalize = (item) => ({
   ranking: item.ranking ?? '',
-  studentName: item.studentName ?? '',
-  className: item.className ?? '',
-  sportName: item.sportName ?? '',
+  studentName: sanitize(item.studentName ?? ''),
+  className: sanitize(item.className ?? ''),
+  sportName: sanitize(item.sportName ?? ''),
   result: item.result ?? '—',
   score: item.score ?? ''
 })
@@ -86,7 +109,11 @@ const loadScores = async () => {
     sportNameOptions.value = Array.from(new Set(processed.map(i => i.sportName).filter(Boolean)))
     applyFilter()
   } catch (e) {
-    ElMessage.error('获取成绩数据失败')
+    // 后端不可用时，展示空态，不再加载本地示例数据
+    allRows.value = []
+    sportNameOptions.value = []
+    applyFilter()
+    ElMessage.warning('后端不可用，暂无成绩数据')
   } finally {
     loading.value = false
   }
@@ -102,6 +129,54 @@ const applyFilter = () => {
 }
 
 onMounted(loadScores)
+
+const handleRefresh = async () => { await loadScores() }
+
+const sanitize = (val) => {
+  try {
+    let s = String(val)
+    s = s.replace(/\uFEFF/g, '')
+    s = s.replace(/[\u0000-\u001F\u007F-\u009F]/g, '')
+    s = s.replace(/\s+/g, ' ').trim()
+    return s
+  } catch { return String(val ?? '') }
+}
+
+const metrics = computed(() => {
+  const list = Array.isArray(rows.value) ? rows.value : []
+  const items = list.length
+  const sports = Array.from(new Set(list.map(i => i.sportName).filter(Boolean))).length
+  const scores = list.map(i => Number(i.score) || 0)
+  const avgScore = scores.length ? (scores.reduce((a,b) => a+b, 0) / scores.length).toFixed(2) : '—'
+  const topScore = scores.length ? Math.max(...scores) : '—'
+  return { items, sports, avgScore, topScore }
+})
+
+const rankTagType = (rank) => {
+  const n = Number(rank)
+  if (n === 1) return 'warning'
+  if (n === 2) return 'success'
+  if (n === 3) return 'info'
+  return ''
+}
+
+const exportCSV = () => {
+  const headers = ['名次','学生姓名','班级','运动项目','比赛结果','得分']
+  const lines = rows.value.map(r => [r.ranking, r.studentName, r.className, r.sportName, r.result, r.score]
+    .map(v => String(v ?? '').replace(/"/g, '""'))
+    .map(v => /[",\n]/.test(v) ? `"${v}"` : v)
+    .join(','))
+  const content = [headers.join(','), ...lines].join('\n')
+  const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `成绩榜-${Date.now()}.csv`
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}
 </script>
 
 <style scoped>
@@ -111,4 +186,8 @@ onMounted(loadScores)
 .page-header {
   margin-bottom: 20px;
 }
+.metrics-row { margin-bottom: 16px; }
+.metric-card { box-shadow: var(--card-shadow); border-radius: var(--card-radius); }
+.stat-number { font-size: 22px; font-weight: 700; color: #303133; }
+.el-card { box-shadow: var(--card-shadow); border-radius: var(--card-radius); }
 </style>

@@ -8,9 +8,37 @@
       </el-button>
     </div>
 
+    <!-- 摘要与角色筛选 -->
+    <el-row :gutter="16" class="metrics-row">
+      <el-col :span="6">
+        <el-card class="metric-card"><div class="card-title">用户总数</div><div class="stat-number">{{ metrics.total }}</div></el-card>
+      </el-col>
+      <el-col :span="6">
+        <el-card class="metric-card"><div class="card-title">管理员</div><div class="stat-number">{{ metrics.admin }}</div></el-card>
+      </el-col>
+      <el-col :span="6">
+        <el-card class="metric-card"><div class="card-title">教师</div><div class="stat-number">{{ metrics.teacher }}</div></el-card>
+      </el-col>
+      <el-col :span="6">
+        <el-card class="metric-card"><div class="card-title">学生</div><div class="stat-number">{{ metrics.student }}</div></el-card>
+      </el-col>
+    </el-row>
+
+    <el-card class="filter-card">
+      <div class="filter-bar">
+        <span class="text-muted">按角色筛选：</span>
+        <el-radio-group v-model="roleFilter" size="small">
+          <el-radio-button label="">全部</el-radio-button>
+          <el-radio-button label="ADMIN">管理员</el-radio-button>
+          <el-radio-button label="TEACHER">教师</el-radio-button>
+          <el-radio-button label="STUDENT">学生</el-radio-button>
+        </el-radio-group>
+      </div>
+    </el-card>
+
     <!-- 用户列表 -->
     <el-card>
-      <el-table :data="usersList" v-loading="loading">
+      <el-table :data="filteredUsers" v-loading="loading">
         <el-table-column prop="username" label="用户名" />
         <el-table-column prop="realName" label="真实姓名" />
         <el-table-column prop="role" label="角色">
@@ -117,6 +145,24 @@ const rules = {
 
 const dialogTitle = computed(() => isEdit.value ? '编辑用户' : '新增用户')
 
+// 摘要与筛选
+const metrics = computed(() => {
+  const list = Array.isArray(usersList.value) ? usersList.value : []
+  return {
+    total: list.length,
+    admin: list.filter(u => u.role === 'ADMIN').length,
+    teacher: list.filter(u => u.role === 'TEACHER').length,
+    student: list.filter(u => u.role === 'STUDENT').length,
+    enabled: list.filter(u => u.status === 1).length
+  }
+})
+
+const roleFilter = ref('')
+const filteredUsers = computed(() => {
+  const list = Array.isArray(usersList.value) ? usersList.value : []
+  return roleFilter.value ? list.filter(u => u.role === roleFilter.value) : list
+})
+
 const getRoleType = (role) => {
   const typeMap = {
     'ADMIN': 'danger',
@@ -221,4 +267,11 @@ onMounted(() => {
   align-items: center;
   margin-bottom: 20px;
 }
+
+.metrics-row { margin-bottom: 16px; }
+.metric-card { box-shadow: var(--card-shadow); border-radius: var(--card-radius); }
+.stat-number { font-size: 22px; font-weight: 700; color: #303133; }
+.filter-card { margin-bottom: 16px; }
+.filter-bar { display: flex; align-items: center; gap: 12px; }
+.text-muted { color: var(--text-secondary); }
 </style>

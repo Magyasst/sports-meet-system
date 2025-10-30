@@ -2,6 +2,12 @@
   <div class="analytics-container">
     <div class="page-header">
       <h2>数据分析</h2>
+      <div class="actions">
+        <el-button link @click="handleRefresh">
+          <el-icon><Refresh /></el-icon>
+          刷新数据
+        </el-button>
+      </div>
     </div>
 
     <el-row :gutter="20">
@@ -36,8 +42,9 @@ const initPieChart = (refEl, instance, title, data) => {
   if (!refEl.value) return
   if (!instance) instance = echarts.init(refEl.value)
   instance.setOption({
+    color: ['#4f46e5','#22c55e','#ef4444','#f59e0b','#10b981','#6366f1','#d946ef','#0ea5e9','#14b8a6','#f97316','#84cc16','#a3e635'],
     tooltip: { trigger: 'item' },
-    legend: { bottom: 0 },
+    legend: { bottom: 0, textStyle: { color: '#666' } },
     series: [
       {
         name: title,
@@ -103,6 +110,10 @@ const loadSportTypeDistribution = async () => {
 onMounted(async () => {
   await Promise.all([loadGenderRatio(), loadSportTypeDistribution()])
 })
+
+const handleRefresh = async () => {
+  await Promise.all([loadGenderRatio(), loadSportTypeDistribution()])
+}
 </script>
 
 <style scoped>
@@ -121,4 +132,5 @@ onMounted(async () => {
   width: 100%;
   height: 360px;
 }
+.el-card { box-shadow: var(--card-shadow); border-radius: var(--card-radius); }
 </style>

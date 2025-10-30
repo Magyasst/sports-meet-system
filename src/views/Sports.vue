@@ -12,6 +12,14 @@
       </el-button>
     </div>
 
+    <!-- 摘要指标（当前列表） -->
+    <el-row :gutter="16" class="metrics-row">
+      <el-col :span="6"><el-card class="metric-card"><div class="card-title">项目总数</div><div class="stat-number">{{ metrics.total }}</div></el-card></el-col>
+      <el-col :span="6"><el-card class="metric-card"><div class="card-title">启用项目</div><div class="stat-number">{{ metrics.enabled }}</div></el-card></el-col>
+      <el-col :span="6"><el-card class="metric-card"><div class="card-title">男子项目</div><div class="stat-number">{{ metrics.mens }}</div></el-card></el-col>
+      <el-col :span="6"><el-card class="metric-card"><div class="card-title">女子项目</div><div class="stat-number">{{ metrics.womens }}</div></el-card></el-col>
+    </el-row>
+
     <!-- 搜索条件 -->
     <el-card class="search-card">
       <el-form :model="searchForm" inline>
@@ -38,8 +46,16 @@
     <el-card>
       <el-table :data="displaySports" v-loading="loading">
         <el-table-column prop="name" label="项目名称" />
-        <el-table-column prop="type" label="类型" />
-        <el-table-column prop="gender" label="性别" />
+        <el-table-column label="类型">
+          <template #default="{ row }">
+            <el-tag :type="row.type === '田赛' ? 'warning' : 'success'">{{ row.type }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="性别">
+          <template #default="{ row }">
+            <el-tag type="primary">{{ row.gender }}</el-tag>
+          </template>
+        </el-table-column>
         <el-table-column prop="maxParticipants" label="最大报名人数" />
         <el-table-column prop="description" label="描述" />
         <el-table-column label="状态">
@@ -156,6 +172,17 @@ const rules = {
 }
 
 const dialogTitle = computed(() => isEdit.value ? '编辑项目' : '新增项目')
+
+// 摘要指标（基于当前过滤结果）
+const metrics = computed(() => {
+  const list = Array.isArray(displaySports.value) ? displaySports.value : []
+  return {
+    total: list.length,
+    enabled: list.filter(s => s.status === 1).length,
+    mens: list.filter(s => s.gender === '男子').length,
+    womens: list.filter(s => s.gender === '女子').length,
+  }
+})
 
 // 获取项目列表
 const fetchSports = async () => {
@@ -291,4 +318,7 @@ onMounted(() => {
 .search-card {
   margin-bottom: 20px;
 }
+.metrics-row { margin-bottom: 16px; }
+.metric-card { box-shadow: var(--card-shadow); border-radius: var(--card-radius); }
+.stat-number { font-size: 22px; font-weight: 700; color: #303133; }
 </style>

@@ -4,6 +4,34 @@
       <h2>报名管理</h2>
     </div>
 
+    <!-- 摘要指标 -->
+    <el-row :gutter="16" class="metrics-row">
+      <el-col :span="6">
+        <el-card class="metric-card">
+          <div class="card-title">总报名数</div>
+          <div class="stat-number">{{ metrics.total }}</div>
+        </el-card>
+      </el-col>
+      <el-col :span="6">
+        <el-card class="metric-card">
+          <div class="card-title">待审核</div>
+          <div class="stat-number">{{ metrics.pending }}</div>
+        </el-card>
+      </el-col>
+      <el-col :span="6">
+        <el-card class="metric-card">
+          <div class="card-title">已通过</div>
+          <div class="stat-number">{{ metrics.approved }}</div>
+        </el-card>
+      </el-col>
+      <el-col :span="6">
+        <el-card class="metric-card">
+          <div class="card-title">平均得分</div>
+          <div class="stat-number">{{ metrics.averageScore }}</div>
+        </el-card>
+      </el-col>
+    </el-row>
+
     <!-- 搜索筛选 -->
 <el-card class="search-card">
   <el-form :model="searchForm" inline>
@@ -136,6 +164,18 @@ const resultForm = reactive({
   result: '',
   score: 0,
   ranking: 0
+})
+
+// 摘要统计
+const metrics = computed(() => {
+  const list = Array.isArray(registrationsList.value) ? registrationsList.value : []
+  const total = list.length
+  const pending = list.filter(r => r.status === 'PENDING').length
+  const approved = list.filter(r => r.status === 'APPROVED').length
+  const rejected = list.filter(r => r.status === 'REJECTED').length
+  const scores = list.map(r => Number(r.score)).filter(n => !isNaN(n))
+  const averageScore = scores.length ? (scores.reduce((a,b)=>a+b,0)/scores.length).toFixed(1) : '—'
+  return { total, pending, approved, rejected, averageScore }
 })
 
 const formatDate = (ts) => {
@@ -279,30 +319,10 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.registrations-container {
-  padding: 20px;
-}
-
-.page-header {
-  margin-bottom: 20px;
-}
+.registrations-container { padding: 20px; }
+.page-header { margin-bottom: 16px; }
+.metrics-row { margin-bottom: 16px; }
+.metric-card { box-shadow: var(--card-shadow); border-radius: var(--card-radius); }
+.stat-number { font-size: 22px; font-weight: 700; color: #303133; }
+.search-card { margin-bottom: 16px; }
 </style>
-const searchForm = reactive({
-  status: '',
-  sportName: '',
-  className: ''
-})
-
-const applyFilters = () => {
-  let list = registrationsList.value.slice()
-  if (searchForm.status) list = list.filter(i => i.status === searchForm.status)
-  if (searchForm.sportName) list = list.filter(i => (i.sportName || '') === searchForm.sportName)
-  if (searchForm.className) list = list.filter(i => (i.className || '').includes(searchForm.className))
-  displayList.value = list
-}
-
-const handleSearch = () => applyFilters()
-const handleReset = () => {
-  Object.assign(searchForm, { status: '', sportName: '', className: '' })
-  applyFilters()
-}

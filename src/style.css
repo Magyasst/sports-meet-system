@@ -6,6 +6,14 @@
   background-color: #f5f5f5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  /* 主题变量 */
+  --app-bg: #f5f7fa;
+  --card-bg: #ffffff;
+  --card-radius: 10px;
+  --card-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+  --text-muted: #606266;
+  --text-secondary: #909399;
+  --border-light: #ebeef5;
 }
 
 a {
@@ -52,6 +60,37 @@ button:focus-visible {
 }
 
 /* 移除默认模板的居中与宽度限制，避免影响布局 */
+
+/* 通用页面标题区样式 */
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.page-header h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  color: #303133;
+}
+.page-header .actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* 通用卡片标题样式 */
+.card-title {
+  font-size: 14px;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+/* 统一内容区域背景与间距 */
+.content-container {
+  background: var(--app-bg);
+  padding: 20px;
+}
 
 @media (prefers-color-scheme: light) {
   :root {

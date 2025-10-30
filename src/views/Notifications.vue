@@ -2,7 +2,11 @@
   <div class="notifications-container">
     <div class="page-header">
       <h2>公告通知</h2>
-      <el-button v-if="isPublisher" type="primary" @click="openCreate">发布公告</el-button>
+      <div class="actions">
+        <el-tag type="warning" effect="plain">未读：{{ unreadCount }}</el-tag>
+        <el-button link @click="markAllRead" :disabled="unreadCount===0">全部标记已读</el-button>
+        <el-button v-if="isPublisher" type="primary" @click="openCreate">发布公告</el-button>
+      </div>
     </div>
 
     <el-card class="search-card">
@@ -33,7 +37,11 @@
             <el-tag :type="getTypeTag(row.type)">{{ row.type }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="content" label="内容" />
+        <el-table-column label="内容">
+          <template #default="{ row }">
+            <div class="content-ellipsis">{{ row.content }}</div>
+          </template>
+        </el-table-column>
         <el-table-column label="状态" width="120">
           <template #default="{ row }">
             <el-tag :type="row.isRead ? 'success' : 'info'">{{ row.isRead ? '已读' : '未读' }}</el-tag>
@@ -123,6 +131,8 @@ const loadNotifications = async () => {
   }
 }
 
+const unreadCount = computed(() => (list.value || []).filter(i => !i.isRead || i.isRead === 0).length)
+
 const markRead = async (row) => {
   try {
     await notificationApi.markRead(row.id)
@@ -131,6 +141,25 @@ const markRead = async (row) => {
   } catch (e) {
     // 后端未就绪时忽略错误
     row.isRead = 1
+  }
+}
+
+const markAllRead = async () => {
+  const targets = (list.value || []).filter(i => !i.isRead || i.isRead === 0)
+  if (targets.length === 0) return
+  try {
+    await ElMessageBox.confirm(`确认将${targets.length}条未读通知全部标记为已读？`, '提示', { type: 'warning' })
+  } catch {
+    return
+  }
+  try {
+    await Promise.all(targets.map(t => notificationApi.markRead(t.id)))
+    targets.forEach(t => { t.isRead = 1 })
+    ElMessage.success('已全部标记为已读')
+  } catch (e) {
+    // 即使部分失败也尽量标记本地状态
+    targets.forEach(t => { t.isRead = 1 })
+    ElMessage.warning('部分通知标记失败，已同步本地状态')
   }
 }
 
@@ -177,4 +206,5 @@ onMounted(loadNotifications)
 .notifications-container { padding: 20px; }
 .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
 .search-card { margin-bottom: 20px; }
+.content-ellipsis { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 </style>
