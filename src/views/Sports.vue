@@ -140,6 +140,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import { sportApi } from '@/api/sport'
 import { registrationApi } from '@/api/registration'
+import { notificationApi } from '@/api/notification'
 
 const authStore = useAuthStore()
 const userInfo = computed(() => authStore.userInfo)
@@ -257,17 +258,42 @@ const handleDelete = async (row) => {
 // 报名
 const handleRegister = async (row) => {
   try {
-    await ElMessageBox.confirm(`确定要报名"${row.name}"吗？`, '提示', {
-      type: 'warning'
-    })
-    
+    // 前置校验：项目启用与性别匹配
+    if (row.status !== 1) {
+      ElMessage.warning('该项目未启用，暂不可报名')
+      return
+    }
+    const ug = (userInfo.value?.gender || '').trim()
+    const sg = (row.gender || '').trim()
+    if (ug && sg && ug !== sg) {
+      ElMessage.error(`该项目仅限${sg}报名`)
+      return
+    }
+
+    await ElMessageBox.confirm(`确定要报名"${row.name}"吗？`, '提示', { type: 'warning' })
+
     const registrationData = {
       studentId: userInfo.value.id,
-      sportId: row.id
+      sportId: row.id,
+      status: 'PENDING'
     }
-    
-    await registrationApi.registerSport(registrationData)
-    ElMessage.success('报名成功，等待审核')
+
+    const ok = await registrationApi.registerSport(registrationData)
+    if (ok) {
+      ElMessage.success('报名成功，等待审核')
+      // 发送报名成功通知（个性化）
+      try {
+        await notificationApi.createNotification({
+          title: '报名成功',
+          type: '报名',
+          content: `您已报名 ${row.name}，当前状态：待审核`,
+          isRead: 0,
+          userId: userInfo.value.id
+        })
+      } catch {/* 静默失败 */}
+    } else {
+      ElMessage.error('报名失败')
+    }
   } catch (error) {
     if (error !== 'cancel') {
       ElMessage.error('报名失败')

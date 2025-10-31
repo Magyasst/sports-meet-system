@@ -84,14 +84,16 @@
           <el-input v-model="form.realName" />
         </el-form-item>
         <el-form-item label="角色" prop="role">
-          <el-select v-model="form.role">
+          <el-select v-model="form.role" :disabled="isSelfAdmin">
             <el-option label="管理员" value="ADMIN" />
             <el-option label="教师" value="TEACHER" />
             <el-option label="学生" value="STUDENT" />
           </el-select>
         </el-form-item>
         <el-form-item label="班级" prop="className" v-if="form.role === 'STUDENT'">
-          <el-input v-model="form.className" />
+          <el-select v-model="form.className" placeholder="请选择班级" filterable>
+            <el-option v-for="cls in classOptions" :key="cls" :label="cls" :value="cls" />
+          </el-select>
         </el-form-item>
         <el-form-item label="手机号" prop="phone">
           <el-input v-model="form.phone" />
@@ -101,6 +103,7 @@
             v-model="form.status"
             :active-value="1"
             :inactive-value="0"
+            :disabled="isSelfAdmin"
           />
         </el-form-item>
       </el-form>
@@ -118,12 +121,15 @@ import { ref, reactive, onMounted, computed, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { userApi } from '@/api/user'
 import { getRoleName } from '@/utils/auth'
+import { useAuthStore } from '@/stores/auth'
 
 const loading = ref(false)
 const usersList = ref([])
 const dialogVisible = ref(false)
 const formRef = ref()
 const isEdit = ref(false)
+const authStore = useAuthStore()
+const currentUser = computed(() => authStore.userInfo || {})
 
 const form = reactive({
   username: '',
@@ -144,6 +150,16 @@ const rules = {
 }
 
 const dialogTitle = computed(() => isEdit.value ? '编辑用户' : '新增用户')
+const isSelfAdmin = computed(() => {
+  try {
+    return isEdit.value && String(form.id) === String(currentUser.value.id) && currentUser.value.role === 'ADMIN'
+  } catch { return false }
+})
+
+const classOptions = computed(() => {
+  const list = Array.isArray(usersList.value) ? usersList.value : []
+  return Array.from(new Set(list.map(u => u.className).filter(Boolean)))
+})
 
 // 摘要与筛选
 const metrics = computed(() => {

@@ -35,10 +35,10 @@
     <template v-if="!loading && rows.length === 0">
       <el-empty description="暂无成绩数据" />
     </template>
-    <el-table :data="rows" style="width: 100%">
+    <el-table :data="pagedRows" style="width: 100%">
       <el-table-column prop="ranking" label="名次" width="100">
         <template #default="{ row }">
-          <el-tag :type="rankTagType(row.ranking)" effect="dark">{{ row.ranking }}</el-tag>
+          <el-tag :class="rankTagClass(row.ranking)" effect="dark">{{ row.ranking }}</el-tag>
         </template>
       </el-table-column>
       <el-table-column prop="studentName" label="学生姓名" width="140" />
@@ -47,6 +47,15 @@
       <el-table-column prop="result" label="比赛结果" />
       <el-table-column prop="score" label="得分" width="100" />
     </el-table>
+    <el-pagination
+      v-if="rows.length > 0"
+      class="pagination"
+      v-model:current-page="page.current"
+      v-model:page-size="page.size"
+      :page-sizes="[10, 20, 50]"
+      layout="total, sizes, prev, pager, next, jumper"
+      :total="rows.length"
+    />
   </el-card>
 </div>
 </template>
@@ -60,6 +69,11 @@ import { registrationApi } from '@/api/registration'
 const loading = ref(false)
 const rows = ref([])
 const allRows = ref([])
+const page = reactive({ current: 1, size: 10 })
+const pagedRows = computed(() => {
+  const start = (page.current - 1) * page.size
+  return rows.value.slice(start, start + page.size)
+})
 const sportNameOptions = ref([])
 const searchForm = reactive({ sportName: '' })
 
@@ -126,6 +140,7 @@ const applyFilter = () => {
   } else {
     rows.value = allRows.value.filter(i => i.sportName === name)
   }
+  page.current = 1
 }
 
 onMounted(loadScores)
@@ -152,11 +167,11 @@ const metrics = computed(() => {
   return { items, sports, avgScore, topScore }
 })
 
-const rankTagType = (rank) => {
+const rankTagClass = (rank) => {
   const n = Number(rank)
-  if (n === 1) return 'warning'
-  if (n === 2) return 'success'
-  if (n === 3) return 'info'
+  if (n === 1) return 'rank-1'
+  if (n === 2) return 'rank-2'
+  if (n === 3) return 'rank-3'
   return ''
 }
 
@@ -190,4 +205,8 @@ const exportCSV = () => {
 .metric-card { box-shadow: var(--card-shadow); border-radius: var(--card-radius); }
 .stat-number { font-size: 22px; font-weight: 700; color: #303133; }
 .el-card { box-shadow: var(--card-shadow); border-radius: var(--card-radius); }
+.rank-1 { background-color: #D4AF37; border-color: #D4AF37; color: #fff; }
+.rank-2 { background-color: #C0C0C0; border-color: #C0C0C0; color: #333; }
+.rank-3 { background-color: #CD7F32; border-color: #CD7F32; color: #fff; }
+.pagination { margin-top: 16px; display: flex; justify-content: flex-end; }
 </style>

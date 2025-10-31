@@ -44,7 +44,7 @@
       </el-col>
       <el-col :span="12">
         <el-card shadow="hover" :body-style="{ padding: '10px 20px' }" v-loading="loading.chart">
-          <div class="chart-title">班级参与柱状图</div>
+          <div class="chart-title">班级参与情况</div>
           <div ref="chartRef" class="chart" />
         </el-card>
       </el-col>
@@ -64,24 +64,27 @@ const displayTable = ref([])
 const chartRef = ref(null)
 let chartInstance = null
 
-const initChart = (labels, values) => {
+const initChart = (data) => {
   if (!chartRef.value) return
   if (!chartInstance) chartInstance = echarts.init(chartRef.value)
   chartInstance.setOption({
-    grid: { left: 40, right: 20, top: 30, bottom: 80 },
-    tooltip: { trigger: 'axis' },
-    xAxis: {
-      type: 'category',
-      data: labels,
-      axisLabel: {
-        interval: 'auto',
-        rotate: 30,
-        hideOverlap: true,
-        formatter: (value) => (value && value.length > 8) ? (value.slice(0, 8) + '…') : value
+    tooltip: { trigger: 'item' },
+    legend: { orient: 'vertical', left: 'left' },
+    series: [
+      {
+        name: '班级参与度',
+        type: 'pie',
+        radius: '50%',
+        data,
+        emphasis: {
+          itemStyle: {
+            shadowBlur: 10,
+            shadowOffsetX: 0,
+            shadowColor: 'rgba(0, 0, 0, 0.5)'
+          }
+        }
       }
-    },
-    yAxis: { type: 'value' },
-    series: [{ type: 'bar', data: values, itemStyle: { color: '#67C23A' }, barMaxWidth: 36 }]
+    ]
   })
 }
 
@@ -98,16 +101,15 @@ const initChart = (labels, values) => {
       }))
       tableData.value = normalized
       displayTable.value = normalized
-      const labels = normalized.map(i => i.className)
-      const values = normalized.map(i => i.count)
+      const pieData = normalized.map(i => ({ name: i.className, value: i.count }))
       await nextTick()
-      initChart(labels, values)
+      initChart(pieData)
   } catch (e) {
     // 后端不可用时，展示空态，不再加载本地示例数据
     tableData.value = []
     displayTable.value = []
     await nextTick()
-    initChart([], [])
+    initChart([])
   } finally {
     loading.table = false
     loading.chart = false

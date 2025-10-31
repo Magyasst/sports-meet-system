@@ -22,14 +22,19 @@
           <el-icon><Bell /></el-icon>
           <span>公告通知</span>
         </el-menu-item>
-        <el-menu-item v-if="userInfo.role !== 'STUDENT'" index="/dashboard/sports">
+        <el-menu-item index="/dashboard/sports">
           <el-icon><Trophy /></el-icon>
-          <span>运动项目管理</span>
+          <span>{{ userInfo.role === 'STUDENT' ? '运动项目' : '运动项目管理' }}</span>
         </el-menu-item>
           
-        <el-menu-item index="/dashboard/registrations">
+        <el-menu-item v-if="userInfo.role !== 'STUDENT'" index="/dashboard/registrations">
           <el-icon><Document /></el-icon>
           <span>报名管理</span>
+        </el-menu-item>
+
+        <el-menu-item v-if="userInfo.role === 'STUDENT'" index="/dashboard/my-registrations">
+          <el-icon><Document /></el-icon>
+          <span>我的报名</span>
         </el-menu-item>
           
         <el-menu-item v-if="userInfo.role !== 'STUDENT'" index="/dashboard/analytics">
@@ -37,7 +42,7 @@
           <span>数据分析</span>
         </el-menu-item>
           
-        <el-menu-item index="/dashboard/classes">
+        <el-menu-item v-if="userInfo.role !== 'STUDENT'" index="/dashboard/classes">
           <el-icon><Histogram /></el-icon>
           <span>班级参与度</span>
         </el-menu-item>
@@ -142,6 +147,7 @@ const goNotifications = () => {
       'Notifications': '公告通知',
       'Sports': '运动项目管理',
       'Registrations': '报名管理',
+      'MyRegistrations': '我的报名',
       'Analytics': '数据分析',
       'Classes': '班级参与度',
       'Scoreboard': '成绩榜',

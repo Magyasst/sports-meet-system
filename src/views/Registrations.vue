@@ -47,7 +47,7 @@
             <el-option v-for="name in sportNameOptions" :key="name" :label="name" :value="name" />
           </el-select>
         </el-form-item>
-        <el-form-item label="班级">
+        <el-form-item label="班级" v-if="userInfo.role !== 'STUDENT'">
           <el-input v-model="searchForm.className" placeholder="按班级模糊搜索" style="min-width: 200px" />
         </el-form-item>
         <el-form-item>
