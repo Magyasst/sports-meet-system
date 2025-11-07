@@ -166,11 +166,17 @@ const markAllRead = async () => {
 const handleDelete = async (row) => {
   try {
     await ElMessageBox.confirm(`删除公告“${row.title}”？`, '提示', { type: 'warning' })
+  } catch {
+    return
+  }
+  try {
     await notificationApi.deleteNotification(row.id)
     ElMessage.success('删除成功')
-    list.value = list.value.filter(i => i.id !== row.id)
-    applyFilters()
-  } catch { /* 用户取消 */ }
+  } catch (e) {
+    ElMessage.error('删除失败或已被删除')
+  } finally {
+    await loadNotifications()
+  }
 }
 
 const openCreate = () => {
@@ -183,18 +189,15 @@ const handleCreate = async () => {
   await formRef.value.validate(async (valid) => {
     if (!valid) return
     try {
-      const payload = { ...form, isRead: 0, createTime: new Date().toISOString().slice(0,19).replace('T',' ') }
+      const payload = { ...form, isRead: 0 }
       await notificationApi.createNotification(payload)
       ElMessage.success('发布成功')
-      list.value.unshift({ id: Date.now(), ...payload })
-      applyFilters()
       createDialogVisible.value = false
+      // 重新加载后端数据，避免本地伪造ID导致后续删除异常
+      await loadNotifications()
     } catch (e) {
-      // 后端未就绪时也入本地列表
-      list.value.unshift({ id: Date.now(), ...form, isRead: 0, createTime: new Date().toISOString().slice(0,19).replace('T',' ') })
-      applyFilters()
       createDialogVisible.value = false
-      ElMessage.success('发布成功(本地)')
+      ElMessage.error('发布失败，请稍后重试')
     }
   })
 }
