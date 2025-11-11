@@ -58,11 +58,39 @@
         </el-table-column>
         <el-table-column prop="maxParticipants" label="最大报名人数" />
         <el-table-column prop="description" label="描述" />
+        <el-table-column label="裁判员" width="260">
+          <template #default="{ row }">
+            <el-select
+              v-if="userInfo.role === 'ADMIN' || userInfo.role === 'TEACHER'"
+              :model-value="row.refereeId"
+              placeholder="指派裁判"
+              clearable
+              filterable
+              @change="(refereeId) => handleAssignReferee(row, refereeId)"
+            >
+              <el-option
+                v-for="referee in referees"
+                :key="referee.id"
+                :label="referee.realName"
+                :value="referee.id"
+              />
+            </el-select>
+            <span v-else>{{ row.refereeText }}</span>
+          </template>
+        </el-table-column>
         <el-table-column label="状态">
           <template #default="{ row }">
-            <el-tag :type="row.status === 1 ? 'success' : 'danger'">
-              {{ row.status === 1 ? '启用' : '禁用' }}
-            </el-tag>
+            <template v-if="userInfo.role === 'ADMIN' || userInfo.role === 'TEACHER'">
+              <el-switch
+                :model-value="row.status"
+                :active-value="1"
+                :inactive-value="0"
+                @change="(val) => setSportStatus(row, val)"
+              />
+            </template>
+            <template v-else>
+              <el-tag :type="row.status === 1 ? 'success' : 'danger'">{{ getStatusName(row.status) }}</el-tag>
+            </template>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="200">
@@ -94,7 +122,7 @@
           </template>
         </el-table-column>
       </el-table>
-    </el-card>
+  </el-card>
 
     <!-- 新增/编辑对话框 -->
     <el-dialog
@@ -124,6 +152,9 @@
         <el-form-item label="描述" prop="description">
           <el-input v-model="form.description" type="textarea" :rows="3" />
         </el-form-item>
+        <el-form-item label="状态" prop="status">
+          <el-switch v-model="form.status" :active-value="1" :inactive-value="0" />
+        </el-form-item>
       </el-form>
       
       <template #footer>
@@ -131,6 +162,8 @@
         <el-button type="primary" @click="handleSubmit">确定</el-button>
       </template>
     </el-dialog>
+
+    
   </div>
 </template>
 
@@ -138,9 +171,12 @@
 import { ref, reactive, onMounted, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
+import { getStatusName } from '@/utils/auth'
 import { sportApi } from '@/api/sport'
 import { registrationApi } from '@/api/registration'
 import { notificationApi } from '@/api/notification'
+import { userApi } from '@/api/user'
+import { Plus } from '@element-plus/icons-vue'
 
 const authStore = useAuthStore()
 const userInfo = computed(() => authStore.userInfo)
@@ -148,9 +184,11 @@ const userInfo = computed(() => authStore.userInfo)
 const loading = ref(false)
 const sportsList = ref([])
 const displaySports = ref([])
+const referees = ref([])
 const dialogVisible = ref(false)
 const formRef = ref()
 const isEdit = ref(false)
+
 
 const searchForm = reactive({
   type: '',
@@ -162,14 +200,16 @@ const form = reactive({
   type: '',
   gender: '',
   maxParticipants: 10,
-  description: ''
+  description: '',
+  status: 1
 })
 
 const rules = {
   name: [{ required: true, message: '请输入项目名称', trigger: 'blur' }],
   type: [{ required: true, message: '请选择类型', trigger: 'change' }],
   gender: [{ required: true, message: '请选择性别', trigger: 'change' }],
-  maxParticipants: [{ required: true, message: '请输入最大人数', trigger: 'blur' }]
+  maxParticipants: [{ required: true, message: '请输入最大人数', trigger: 'blur' }],
+  status: [{ required: true, message: '请选择状态', trigger: 'change' }]
 }
 
 const dialogTitle = computed(() => isEdit.value ? '编辑项目' : '新增项目')
@@ -199,6 +239,67 @@ const fetchSports = async () => {
   }
 }
 
+// 裁判映射（基于报名详情中的历史录入信息）
+const refereeMap = reactive({ byId: {}, byName: {} })
+// 当前裁判被指派的项目集合（由报名的 refereeId 推断）
+const assignedSportIdSet = ref({})
+const loadRegistrationReferees = async () => {
+  try {
+    const list = await registrationApi.getRegistrationDetails()
+    const arr = Array.isArray(list) ? list : []
+    const byId = {}
+    const byName = {}
+    const currentRefId = userInfo.value?.id
+    const assignedSet = new Set()
+    arr.forEach((it) => {
+      const sid = it.sportId ?? it.sport_id
+      const sname = it.sportName ?? it.sport_name
+      const rname = it.refereeName ?? it.referee_name
+      const rid = it.refereeId ?? it.referee_id
+      if (rname) {
+        if (sid) { if (!byId[sid]) byId[sid] = new Set(); byId[sid].add(rname) }
+        if (sname) { if (!byName[sname]) byName[sname] = new Set(); byName[sname].add(rname) }
+      }
+      if (sid && rid && currentRefId && rid === currentRefId) {
+        assignedSet.add(sid)
+      }
+    })
+    refereeMap.byId = Object.fromEntries(Object.entries(byId).map(([k, v]) => [k, Array.from(v)]))
+    refereeMap.byName = Object.fromEntries(Object.entries(byName).map(([k, v]) => [k, Array.from(v)]))
+    assignedSportIdSet.value = Object.fromEntries(Array.from(assignedSet).map((id) => [id, true]))
+    applyFilters()
+  } catch (e) {
+    // 静默失败，保持为空映射
+    refereeMap.byId = {}
+    refereeMap.byName = {}
+    assignedSportIdSet.value = {}
+    applyFilters()
+  }
+}
+
+// 管理员/老师：加载可指派的裁判列表
+const loadRefereeUsers = async () => {
+  if (userInfo.value.role === 'ADMIN' || userInfo.value.role === 'TEACHER') {
+    try {
+      const list = await userApi.getUsersByRole('REFEREE')
+      referees.value = Array.isArray(list) ? list : []
+    } catch (e) {
+      referees.value = []
+    }
+  }
+}
+
+const getRefereeText = (sport) => {
+  try {
+    const id = sport.id
+    const name = sport.name
+    const list = (refereeMap.byId[id] || refereeMap.byName[name] || [])
+    if (!list || list.length === 0) return sport.refereeName || ''
+    const top = list.slice(0, 3)
+    return top.join('、') + (list.length > 3 ? ' 等' : '')
+  } catch { return '' }
+}
+
 // 搜索
 const handleSearch = () => {
   applyFilters()
@@ -218,7 +319,11 @@ const applyFilters = () => {
   let list = sportsList.value.slice()
   if (searchForm.type) list = list.filter(i => i.type === searchForm.type)
   if (searchForm.gender) list = list.filter(i => i.gender === searchForm.gender)
-  displaySports.value = list
+  // 裁判仅查看自己被指派的项目
+  if (userInfo.value.role === 'REFEREE') {
+    list = list.filter(i => assignedSportIdSet.value[i.id])
+  }
+  displaySports.value = list.map(s => ({ ...s, refereeText: getRefereeText(s) }))
 }
 
 // 新增
@@ -229,7 +334,8 @@ const handleAdd = () => {
     type: '',
     gender: '',
     maxParticipants: 10,
-    description: ''
+    description: '',
+    status: 1
   })
   dialogVisible.value = true
 }
@@ -326,7 +432,20 @@ const handleSubmit = async () => {
 
 onMounted(() => {
   fetchSports()
+  loadRegistrationReferees()
+  loadRefereeUsers()
 })
+
+// 通过开关直接设置状态
+const setSportStatus = async (row, val) => {
+  try {
+    await sportApi.updateSport({ id: row.id, status: val })
+    ElMessage.success(val === 1 ? '已启用' : '已禁用')
+    fetchSports()
+  } catch (e) {
+    ElMessage.error('状态更新失败')
+  }
+}
 </script>
 
 <style scoped>
@@ -348,3 +467,23 @@ onMounted(() => {
 .metric-card { box-shadow: var(--card-shadow); border-radius: var(--card-radius); }
 .stat-number { font-size: 22px; font-weight: 700; color: #303133; }
 </style>
+// 指派裁判（管理员/老师）
+const handleAssignReferee = async (row, refereeId) => {
+  try {
+    const referee = referees.value.find(r => r.id === refereeId)
+    const refereeName = referee ? referee.realName : null
+    await sportApi.updateSport({ id: row.id, refereeId, refereeName })
+    ElMessage.success('指派裁判成功')
+    // 更新UI
+    const sport = displaySports.value.find(s => s.id === row.id)
+    if (sport) {
+      sport.refereeId = refereeId
+      sport.refereeText = refereeName || ''
+    }
+    // 刷新聚合映射，确保显示一致
+    await loadRegistrationReferees()
+    applyFilters()
+  } catch (error) {
+    ElMessage.error('指派裁判失败')
+  }
+}

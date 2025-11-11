@@ -18,8 +18,8 @@
   <el-row :gutter="16" class="metrics-row">
     <el-col :span="6"><el-card class="metric-card"><div class="card-title">榜单条目</div><div class="stat-number">{{ metrics.items }}</div></el-card></el-col>
     <el-col :span="6"><el-card class="metric-card"><div class="card-title">项目数量</div><div class="stat-number">{{ metrics.sports }}</div></el-card></el-col>
-    <el-col :span="6"><el-card class="metric-card"><div class="card-title">平均得分</div><div class="stat-number">{{ metrics.avgScore }}</div></el-card></el-col>
-    <el-col :span="6"><el-card class="metric-card"><div class="card-title">最高分</div><div class="stat-number">{{ metrics.topScore }}</div></el-card></el-col>
+    <el-col :span="6"><el-card class="metric-card"><div class="card-title">平均名次</div><div class="stat-number">{{ metrics.avgRank }}</div></el-card></el-col>
+    <el-col :span="6"><el-card class="metric-card"><div class="card-title">最佳名次</div><div class="stat-number">{{ metrics.bestRank }}</div></el-card></el-col>
   </el-row>
 
   <el-card shadow="hover" v-loading="loading">
@@ -28,6 +28,11 @@
         <el-form-item label="运动项目">
           <el-select v-model="searchForm.sportName" placeholder="全部项目" clearable style="width: 220px" @change="applyFilter">
             <el-option v-for="name in sportNameOptions" :key="name" :label="name" :value="name" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="裁判">
+          <el-select v-model="searchForm.refereeName" placeholder="全部裁判" clearable style="width: 200px" @change="applyFilter">
+            <el-option v-for="name in refereeOptions" :key="name" :label="name" :value="name" />
           </el-select>
         </el-form-item>
       </el-form>
@@ -42,10 +47,12 @@
         </template>
       </el-table-column>
       <el-table-column prop="studentName" label="学生姓名" width="140" />
-      <el-table-column prop="className" label="班级" width="140" />
+      <el-table-column prop="className" label="大学班级" width="140" />
       <el-table-column prop="sportName" label="运动项目" />
       <el-table-column prop="result" label="比赛结果" />
-      <el-table-column prop="score" label="得分" width="100" />
+      <el-table-column prop="refereeName" label="裁判" width="120" />
+      <el-table-column prop="timeText" label="录入时间" width="180" />
+      
     </el-table>
     <el-pagination
       v-if="rows.length > 0"
@@ -75,7 +82,8 @@ const pagedRows = computed(() => {
   return rows.value.slice(start, start + page.size)
 })
 const sportNameOptions = ref([])
-const searchForm = reactive({ sportName: '' })
+const refereeOptions = ref([])
+const searchForm = reactive({ sportName: '', refereeName: '' })
 
 // 将报名详情转为成绩榜行
 const normalize = (item) => ({
@@ -84,13 +92,14 @@ const normalize = (item) => ({
   className: sanitize(item.className ?? ''),
   sportName: sanitize(item.sportName ?? ''),
   result: item.result ?? '—',
-  score: item.score ?? ''
+  refereeName: sanitize(item.refereeName ?? item.referee_name ?? ''),
+  timeText: formatDate(item.registerTime ?? item.updateTime),
 })
 
 const buildScoreboard = (list) => {
   // 仅取已通过的记录
   const approved = list.filter(i => i.status === 'APPROVED')
-  // 按项目分组，若缺少ranking则按score降序补排名
+  // 按项目分组，按排名升序；缺失排名的记录置于末尾
   const bySport = approved.reduce((acc, cur) => {
     const key = cur.sportName || ''
     if (!acc[key]) acc[key] = []
@@ -99,11 +108,8 @@ const buildScoreboard = (list) => {
   }, {})
   const result = []
   Object.keys(bySport).forEach(sport => {
-    const arr = bySport[sport].slice().sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
-    arr.forEach((item, idx) => {
-      if (!item.ranking || item.ranking <= 0) item.ranking = idx + 1
-      result.push(item)
-    })
+    const arr = bySport[sport].slice().sort((a, b) => (a.ranking ?? 9999) - (b.ranking ?? 9999))
+    arr.forEach((item) => { result.push(item) })
   })
   // 排序：优先按运动项目分组内的名次，再整体按项目名称稳定排序
   const normalized = result.map(normalize)
@@ -121,11 +127,13 @@ const loadScores = async () => {
     const processed = buildScoreboard(list)
     allRows.value = processed
     sportNameOptions.value = Array.from(new Set(processed.map(i => i.sportName).filter(Boolean)))
+    refereeOptions.value = Array.from(new Set(processed.map(i => i.refereeName).filter(Boolean)))
     applyFilter()
   } catch (e) {
     // 后端不可用时，展示空态，不再加载本地示例数据
     allRows.value = []
     sportNameOptions.value = []
+    refereeOptions.value = []
     applyFilter()
     ElMessage.warning('后端不可用，暂无成绩数据')
   } finally {
@@ -134,12 +142,12 @@ const loadScores = async () => {
 }
 
 const applyFilter = () => {
-  const name = (searchForm.sportName || '').trim()
-  if (!name) {
-    rows.value = allRows.value.slice()
-  } else {
-    rows.value = allRows.value.filter(i => i.sportName === name)
-  }
+  const sport = (searchForm.sportName || '').trim()
+  const refName = (searchForm.refereeName || '').trim()
+  let list = allRows.value.slice()
+  if (sport) list = list.filter(i => i.sportName === sport)
+  if (refName) list = list.filter(i => i.refereeName === refName)
+  rows.value = list
   page.current = 1
 }
 
@@ -161,10 +169,10 @@ const metrics = computed(() => {
   const list = Array.isArray(rows.value) ? rows.value : []
   const items = list.length
   const sports = Array.from(new Set(list.map(i => i.sportName).filter(Boolean))).length
-  const scores = list.map(i => Number(i.score) || 0)
-  const avgScore = scores.length ? (scores.reduce((a,b) => a+b, 0) / scores.length).toFixed(2) : '—'
-  const topScore = scores.length ? Math.max(...scores) : '—'
-  return { items, sports, avgScore, topScore }
+  const ranks = list.map(i => Number(i.ranking)).filter(n => Number.isFinite(n) && n > 0)
+  const avgRank = ranks.length ? (ranks.reduce((a,b) => a+b, 0) / ranks.length).toFixed(1) : '—'
+  const bestRank = ranks.length ? Math.min(...ranks) : '—'
+  return { items, sports, avgRank, bestRank }
 })
 
 const rankTagClass = (rank) => {
@@ -176,8 +184,8 @@ const rankTagClass = (rank) => {
 }
 
 const exportCSV = () => {
-  const headers = ['名次','学生姓名','班级','运动项目','比赛结果','得分']
-  const lines = rows.value.map(r => [r.ranking, r.studentName, r.className, r.sportName, r.result, r.score]
+  const headers = ['名次','学生姓名','大学班级','运动项目','比赛结果','裁判','录入时间']
+  const lines = rows.value.map(r => [r.ranking, r.studentName, r.className, r.sportName, r.result, r.refereeName, r.timeText]
     .map(v => String(v ?? '').replace(/"/g, '""'))
     .map(v => /[",\n]/.test(v) ? `"${v}"` : v)
     .join(','))
@@ -191,6 +199,14 @@ const exportCSV = () => {
   a.click()
   document.body.removeChild(a)
   URL.revokeObjectURL(url)
+}
+
+const formatDate = (ts) => {
+  if (!ts) return '—'
+  try {
+    const d = new Date(ts)
+    return isNaN(d.getTime()) ? '—' : d.toLocaleString()
+  } catch { return '—' }
 }
 </script>
 

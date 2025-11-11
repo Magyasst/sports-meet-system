@@ -46,9 +46,6 @@
         <el-table-column label="比赛结果">
           <template #default="{ row }">{{ row.result ?? '—' }}</template>
         </el-table-column>
-        <el-table-column label="得分" width="100">
-          <template #default="{ row }">{{ row.score ?? '—' }}</template>
-        </el-table-column>
         <el-table-column label="名次" width="100">
           <template #default="{ row }">{{ row.ranking ?? '—' }}</template>
         </el-table-column>
@@ -123,4 +120,3 @@ onMounted(() => { loadData() })
 .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
 .search-card { margin-bottom: 16px; }
 </style>
-

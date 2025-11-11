@@ -37,12 +37,12 @@
           <span>我的报名</span>
         </el-menu-item>
           
-        <el-menu-item v-if="userInfo.role !== 'STUDENT'" index="/dashboard/analytics">
+        <el-menu-item v-if="userInfo.role === 'ADMIN' || userInfo.role === 'TEACHER'" index="/dashboard/analytics">
           <el-icon><TrendCharts /></el-icon>
           <span>数据分析</span>
         </el-menu-item>
           
-        <el-menu-item v-if="userInfo.role !== 'STUDENT'" index="/dashboard/classes">
+        <el-menu-item v-if="userInfo.role === 'ADMIN' || userInfo.role === 'TEACHER'" index="/dashboard/classes">
           <el-icon><Histogram /></el-icon>
           <span>班级参与度</span>
         </el-menu-item>

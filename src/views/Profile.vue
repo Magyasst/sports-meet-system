@@ -26,7 +26,7 @@
               </el-tooltip>
             </div>
             <div class="meta">
-              <span v-if="form.role === 'STUDENT'">班级：{{ form.className || '—' }}</span>
+              <span v-if="form.role === 'STUDENT'">大学班级：{{ form.className || '—' }}</span>
               <span>手机号：{{ form.phone || '—' }}</span>
             </div>
           </div>
@@ -35,15 +35,15 @@
         <div class="metrics">
           <div class="metric">
             <div class="metric-value">{{ metrics.total }}</div>
-            <div class="metric-label">已报名</div>
+            <div class="metric-label">{{ metricLabels.total }}</div>
           </div>
           <div class="metric">
             <div class="metric-value success">{{ metrics.approved }}</div>
-            <div class="metric-label">已通过</div>
+            <div class="metric-label">{{ metricLabels.approved }}</div>
           </div>
           <div class="metric">
             <div class="metric-value warning">{{ metrics.pending }}</div>
-            <div class="metric-label">待审核</div>
+            <div class="metric-label">{{ metricLabels.pending }}</div>
           </div>
         </div>
 
@@ -69,8 +69,10 @@
             <el-form-item label="角色">
               <el-input :value="getRoleName(form.role)" disabled />
             </el-form-item>
-            <el-form-item label="班级" prop="className" v-if="form.role === 'STUDENT'">
-              <el-input v-model="form.className" />
+            <el-form-item label="大学班级" prop="className" v-if="form.role === 'STUDENT'">
+              <el-select v-model="form.className" placeholder="请选择班级" filterable clearable style="min-width: 240px">
+                <el-option v-for="cls in classOptions" :key="cls" :label="cls" :value="cls" />
+              </el-select>
             </el-form-item>
             <el-form-item label="手机号" prop="phone">
               <el-input v-model="form.phone" />
@@ -111,7 +113,7 @@
                 <el-tag :type="getStatusType(row.status)">{{ getRegistrationStatusName(row.status) }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="score" label="得分" width="100" />
+            
             <el-table-column prop="ranking" label="名次" width="100" />
             <el-table-column prop="timeText" label="时间" width="180" />
           </el-table>
@@ -148,6 +150,7 @@ import { CopyDocument, Refresh } from '@element-plus/icons-vue'
 const authStore = useAuthStore()
 const formRef = ref()
 const pwdFormRef = ref()
+const classOptions = ref([])
 
 const form = reactive({
   username: '',
@@ -165,7 +168,20 @@ const pwdForm = reactive({
 
 const rules = {
   realName: [{ required: true, message: '请输入真实姓名', trigger: 'blur' }],
-  phone: [{ required: true, message: '请输入手机号', trigger: 'blur' }]
+  className: [{
+    validator: (_r, val, cb) => {
+      if (form.role === 'STUDENT' && !val) cb(new Error('请选择班级'))
+      else cb()
+    },
+    trigger: ['change','blur']
+  }],
+  phone: [{
+    validator: (_r, val, cb) => {
+      if (form.role === 'STUDENT' && !val) cb(new Error('请输入手机号'))
+      else cb()
+    },
+    trigger: 'blur'
+  }]
 }
 
 const pwdRules = {
@@ -192,8 +208,14 @@ const avatarText = computed(() => {
 })
 
 const roleTagType = computed(() => {
-  const map = { ADMIN: 'danger', TEACHER: 'warning', STUDENT: 'success' }
+  const map = { ADMIN: 'danger', TEACHER: 'warning', STUDENT: 'success', REFEREE: 'primary' }
   return map[form.role] || 'info'
+})
+
+const metricLabels = computed(() => {
+  if (form.role === 'STUDENT') return { total: '已报名', approved: '已通过', pending: '待审核' }
+  if (form.role === 'REFEREE') return { total: '已录入', approved: '已通过', pending: '待审核' }
+  return { total: '总报名', approved: '已通过', pending: '待审核' }
 })
 
 const metrics = reactive({ total: 0, approved: 0, pending: 0 })
@@ -207,12 +229,28 @@ const loadUserInfo = () => {
   Object.assign(form, { ...authStore.userInfo })
 }
 
+// 加载班级选项（从用户列表聚合）
+const loadClassOptions = async () => {
+  try {
+    const all = await userApi.getUsers()
+    const arr = Array.isArray(all) ? all : []
+    classOptions.value = Array.from(new Set(arr.map(u => u.className).filter(Boolean)))
+  } catch {
+    classOptions.value = []
+  }
+}
+
 // 加载个人报名统计
 const loadMyMetrics = async () => {
   try {
     let list = []
     if (form.role === 'STUDENT') {
       list = await registrationApi.getRegistrationsByStudentId(authStore.userInfo.id)
+    } else if (form.role === 'REFEREE') {
+      // 裁判显示自己录入的成绩统计
+      list = await registrationApi.getRegistrations()
+      const myId = authStore.userInfo?.id
+      list = (Array.isArray(list) ? list : []).filter(i => i.refereeId === myId)
     } else {
       // 管理员/教师显示全局统计（简单近似）
       list = await registrationApi.getRegistrations()
@@ -224,11 +262,11 @@ const loadMyMetrics = async () => {
     // 近期报名与成绩（最多6条，按时间降序）
     loadingRecent.value = true
     try {
-      const sorted = list.slice().sort((a, b) => (b.registerTime ?? b.createTime ?? 0) - (a.registerTime ?? a.createTime ?? 0))
+      const source = form.role === 'REFEREE' ? list.filter(i => i.refereeId === authStore.userInfo?.id) : list
+      const sorted = source.slice().sort((a, b) => (b.registerTime ?? b.createTime ?? 0) - (a.registerTime ?? a.createTime ?? 0))
       recentRegs.value = sorted.slice(0, 6).map(i => ({
         sportName: getSportName(i),
         status: i.status || 'PENDING',
-        score: i.score ?? '—',
         ranking: i.ranking ?? '—',
         timeText: formatDate(i.registerTime ?? i.createTime)
       }))
@@ -239,8 +277,8 @@ const loadMyMetrics = async () => {
     // 后端未就绪时的示例数据（大学生风格）
     Object.assign(metrics, { total: 6, approved: 4, pending: 2 })
     recentRegs.value = [
-      { sportName: '100米', status: 'APPROVED', score: 12.3, ranking: 1, timeText: '—' },
-      { sportName: '跳远', status: 'PENDING', score: '—', ranking: '—', timeText: '—' }
+      { sportName: '100米', status: 'APPROVED', ranking: 1, timeText: '—' },
+      { sportName: '跳远', status: 'PENDING', ranking: '—', timeText: '—' }
     ]
   }
 }
@@ -305,14 +343,28 @@ const handleSubmit = async () => {
   await formRef.value.validate(async (valid) => {
     if (valid) {
       try {
-        await userApi.updateUser(form)
-        authStore.setUserInfo(form)
+        const payload = buildUpdatePayload()
+        await userApi.updateUser(payload)
+        authStore.setUserInfo({ ...authStore.userInfo, ...payload })
         ElMessage.success('保存成功')
       } catch (error) {
         ElMessage.error('保存失败')
       }
     }
   })
+}
+
+// 仅提交允许变更的字段，避免误触角色/状态校验
+const buildUpdatePayload = () => {
+  const base = {
+    id: authStore.userInfo?.id,
+    realName: form.realName,
+    phone: form.phone
+  }
+  if (form.role === 'STUDENT') {
+    base.className = form.className
+  }
+  return base
 }
 
 // 修改密码
@@ -335,12 +387,14 @@ onMounted(() => {
   loadUserInfo()
   loadMyMetrics()
   loadNotificationSummary()
+  loadClassOptions()
 })
 
 const handleRefresh = () => {
   loadUserInfo()
   loadMyMetrics()
   loadNotificationSummary()
+  loadClassOptions()
 }
 </script>
 

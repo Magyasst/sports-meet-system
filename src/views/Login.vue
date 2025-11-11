@@ -74,6 +74,8 @@
                 <el-tag size="small" type="danger" class="clickable" @click="fillTest('admin','admin123')">管理员：admin / admin123</el-tag>
                 <el-tag size="small" type="warning" class="clickable" @click="fillTest('teacher1','teacher123')">教师：teacher1 / teacher123</el-tag>
                 <el-tag size="small" type="success" class="clickable" @click="fillTest('student1','student123')">学生：student1 / student123</el-tag>
+                <el-tag size="small" type="primary" class="clickable" @click="fillTest('referee_wangming','ref123')">裁判：referee_wangming / ref123</el-tag>
+                <el-tag size="small" type="primary" class="clickable" @click="fillTest('referee_zhangjianguo','ref123')">裁判：referee_zhangjianguo / ref123</el-tag>
               </el-space>
             </div>
           </el-tab-pane>
@@ -91,6 +93,12 @@
               <el-form-item prop="realName">
                 <el-input v-model="reg.realName" placeholder="真实姓名" size="large" clearable />
               </el-form-item>
+              <el-form-item prop="gender">
+                <el-select v-model="reg.gender" placeholder="选择性别" size="large" clearable style="width: 100%">
+                  <el-option label="男子" value="男子" />
+                  <el-option label="女子" value="女子" />
+                </el-select>
+              </el-form-item>
               <el-form-item prop="password">
                 <el-input v-model="reg.password" :type="regShowPassword ? 'text':'password'" placeholder="密码" prefix-icon="Lock" size="large" clearable />
               </el-form-item>
@@ -98,12 +106,12 @@
                 <el-input v-model="reg.confirm" :type="regShowPassword ? 'text':'password'" placeholder="确认密码" size="large" clearable />
               </el-form-item>
               <el-form-item prop="className">
-                <el-select v-model="reg.className" placeholder="选择班级（可选）" size="large" clearable filterable style="width: 100%">
+                <el-select v-model="reg.className" placeholder="选择大学班级（可选）" size="large" clearable filterable style="width: 100%">
                   <el-option v-for="cls in classOptions" :key="cls" :label="cls" :value="cls" />
                 </el-select>
               </el-form-item>
               <el-form-item prop="phone">
-                <el-input v-model="reg.phone" placeholder="手机（可选）" size="large" clearable />
+                <el-input v-model="reg.phone" placeholder="手机号" size="large" clearable />
               </el-form-item>
 
               <div class="form-extras">
@@ -236,7 +244,7 @@ const handleLogin = async () => {
 
 // 注册表单
 const registerForm = ref()
-const reg = reactive({ username: '', realName: '', password: '', confirm: '', className: '', phone: '' })
+const reg = reactive({ username: '', realName: '', gender: '', password: '', confirm: '', className: '', phone: '' })
 const regRules = {
   username: [
     { required: true, message: '请输入用户名', trigger: ['blur','change'] },
@@ -244,6 +252,9 @@ const regRules = {
   ],
   realName: [
     { required: true, message: '请输入真实姓名', trigger: ['blur','change'] }
+  ],
+  gender: [
+    { required: true, message: '请选择性别', trigger: ['blur','change'] }
   ],
   password: [
     { required: true, message: '请输入密码', trigger: ['blur','change'] },
@@ -274,6 +285,7 @@ const handleRegister = async () => {
         password: reg.password,
         role: 'STUDENT',
         realName: reg.realName.trim(),
+        gender: reg.gender,
         className: reg.className?.trim() || undefined,
         phone: reg.phone?.trim() || undefined
       }

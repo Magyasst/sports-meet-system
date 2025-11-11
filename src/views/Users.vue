@@ -22,6 +22,9 @@
       <el-col :span="6">
         <el-card class="metric-card"><div class="card-title">学生</div><div class="stat-number">{{ metrics.student }}</div></el-card>
       </el-col>
+      <el-col :span="6">
+        <el-card class="metric-card"><div class="card-title">裁判</div><div class="stat-number">{{ metrics.referee }}</div></el-card>
+      </el-col>
     </el-row>
 
     <el-card class="filter-card">
@@ -32,6 +35,7 @@
           <el-radio-button label="ADMIN">管理员</el-radio-button>
           <el-radio-button label="TEACHER">教师</el-radio-button>
           <el-radio-button label="STUDENT">学生</el-radio-button>
+          <el-radio-button label="REFEREE">裁判</el-radio-button>
         </el-radio-group>
       </div>
     </el-card>
@@ -48,7 +52,12 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="className" label="班级" />
+        <el-table-column prop="gender" label="性别">
+          <template #default="{ row }">
+            <el-tag type="primary">{{ row.gender || '—' }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="className" label="大学班级" />
         <el-table-column prop="phone" label="手机号" />
         <el-table-column label="状态">
           <template #default="{ row }">
@@ -88,9 +97,16 @@
             <el-option label="管理员" value="ADMIN" />
             <el-option label="教师" value="TEACHER" />
             <el-option label="学生" value="STUDENT" />
+            <el-option label="裁判" value="REFEREE" />
           </el-select>
         </el-form-item>
-        <el-form-item label="班级" prop="className" v-if="form.role === 'STUDENT'">
+        <el-form-item label="性别" prop="gender" v-if="form.role === 'STUDENT'">
+          <el-select v-model="form.gender" placeholder="请选择性别">
+            <el-option label="男子" value="男子" />
+            <el-option label="女子" value="女子" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="大学班级" prop="className" v-if="form.role === 'STUDENT'">
           <el-select v-model="form.className" placeholder="请选择班级" filterable>
             <el-option v-for="cls in classOptions" :key="cls" :label="cls" :value="cls" />
           </el-select>
@@ -136,6 +152,7 @@ const form = reactive({
   password: '',
   realName: '',
   role: 'STUDENT',
+  gender: '',
   className: '',
   phone: '',
   status: 1
@@ -146,6 +163,14 @@ const rules = {
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
   realName: [{ required: true, message: '请输入真实姓名', trigger: 'blur' }],
   role: [{ required: true, message: '请选择角色', trigger: 'change' }],
+  gender: [{ validator: (_rule, value, callback) => {
+    // 学生必须选择性别
+    if (form.role === 'STUDENT' && !value) {
+      callback(new Error('请选择性别'))
+    } else {
+      callback()
+    }
+  }, trigger: 'change' }],
   phone: [{ required: true, message: '请输入手机号', trigger: 'blur' }]
 }
 
@@ -169,6 +194,7 @@ const metrics = computed(() => {
     admin: list.filter(u => u.role === 'ADMIN').length,
     teacher: list.filter(u => u.role === 'TEACHER').length,
     student: list.filter(u => u.role === 'STUDENT').length,
+    referee: list.filter(u => u.role === 'REFEREE').length,
     enabled: list.filter(u => u.status === 1).length
   }
 })
@@ -183,7 +209,8 @@ const getRoleType = (role) => {
   const typeMap = {
     'ADMIN': 'danger',
     'TEACHER': 'warning',
-    'STUDENT': 'success'
+    'STUDENT': 'success',
+    'REFEREE': 'primary'
   }
   return typeMap[role] || 'info'
 }
@@ -209,6 +236,7 @@ const handleAdd = () => {
     password: '',
     realName: '',
     role: 'STUDENT',
+    gender: '',
     className: '',
     phone: '',
     status: 1
@@ -264,6 +292,7 @@ const handleSubmit = async () => {
 watch(() => form.role, (newRole) => {
   if (newRole !== 'STUDENT') {
     form.className = ''
+    form.gender = ''
   }
 })
 

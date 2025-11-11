@@ -2,7 +2,8 @@ export const getRoleName = (role) => {
   const roleMap = {
     'ADMIN': '管理员',
     'TEACHER': '教师',
-    'STUDENT': '学生'
+    'STUDENT': '学生',
+    'REFEREE': '裁判'
   }
   return roleMap[role] || role
 }

@@ -29,7 +29,7 @@ const routes = [
         path: 'sports',
         name: 'Sports',
         component: () => import('@/views/Sports.vue'),
-        meta: { roles: ['ADMIN', 'TEACHER', 'STUDENT'] }
+        meta: { roles: ['ADMIN', 'TEACHER', 'STUDENT', 'REFEREE'] }
       },
       {
         path: 'my-registrations',
@@ -40,7 +40,8 @@ const routes = [
       {
         path: 'registrations',
         name: 'Registrations',
-        component: () => import('@/views/Registrations.vue')
+        component: () => import('@/views/Registrations.vue'),
+        meta: { roles: ['ADMIN', 'TEACHER', 'REFEREE'] }
       },
       {
         path: 'analytics',
@@ -63,7 +64,7 @@ const routes = [
         path: 'scoreboard',
         name: 'Scoreboard',
         component: () => import('@/views/Scoreboard.vue'),
-        meta: { roles: ['ADMIN', 'TEACHER', 'STUDENT'] }
+        meta: { roles: ['ADMIN', 'TEACHER', 'STUDENT', 'REFEREE'] }
       },
       {
         path: 'users',

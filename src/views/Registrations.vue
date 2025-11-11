@@ -24,12 +24,6 @@
           <div class="stat-number">{{ metrics.approved }}</div>
         </el-card>
       </el-col>
-      <el-col :span="6">
-        <el-card class="metric-card">
-          <div class="card-title">平均得分</div>
-          <div class="stat-number">{{ metrics.averageScore }}</div>
-        </el-card>
-      </el-col>
     </el-row>
 
     <!-- 搜索筛选 -->
@@ -47,8 +41,8 @@
             <el-option v-for="name in sportNameOptions" :key="name" :label="name" :value="name" />
           </el-select>
         </el-form-item>
-        <el-form-item label="班级" v-if="userInfo.role !== 'STUDENT'">
-          <el-input v-model="searchForm.className" placeholder="按班级模糊搜索" style="min-width: 200px" />
+        <el-form-item label="大学班级" v-if="userInfo.role !== 'STUDENT'">
+          <el-input v-model="searchForm.className" placeholder="按大学班级模糊搜索" style="min-width: 200px" />
         </el-form-item>
         <el-form-item>
           <el-button type="primary" @click="handleSearch">搜索</el-button>
@@ -64,7 +58,7 @@
       </template>
       <el-table :data="displayList" v-loading="loading">
         <el-table-column prop="studentName" label="学生姓名" />
-        <el-table-column prop="className" label="班级" />
+        <el-table-column prop="className" label="大学班级" />
         <el-table-column prop="sportName" label="运动项目" />
         <el-table-column label="状态">
           <template #default="{ row }">
@@ -76,8 +70,8 @@
         <el-table-column label="比赛结果">
           <template #default="{ row }">{{ row.result ?? '—' }}</template>
         </el-table-column>
-        <el-table-column label="得分" width="100">
-          <template #default="{ row }">{{ row.score ?? '—' }}</template>
+        <el-table-column label="裁判">
+          <template #default="{ row }">{{ row.refereeName ?? '—' }}</template>
         </el-table-column>
         <el-table-column label="名次" width="100">
           <template #default="{ row }">{{ row.ranking ?? '—' }}</template>
@@ -85,50 +79,78 @@
         <el-table-column label="报名时间">
           <template #default="{ row }">{{ formatDate(row.registerTime) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="200" v-if="userInfo.role !== 'STUDENT'">
+        <el-table-column label="操作" width="180" v-if="userInfo.role !== 'STUDENT'">
           <template #default="{ row }">
-            <el-button
-              v-if="row.status === 'PENDING'"
-              type="success"
-              size="small"
-              @click="handleApprove(row)"
-            >
-              通过
-            </el-button>
-            <el-button
-              v-if="row.status === 'PENDING'"
-              type="danger"
-              size="small"
-              @click="handleReject(row)"
-            >
-              拒绝
-            </el-button>
-            <el-button
-              type="primary"
-              size="small"
-              @click="handleRecordResult(row)"
-            >
-              记录成绩
-            </el-button>
+            <el-space :size="8">
+              <el-tooltip content="通过" placement="top" v-if="row.status === 'PENDING' && userInfo.role !== 'REFEREE'">
+                <el-button type="success" text circle @click="handleApprove(row)">
+                  <el-icon><CircleCheck /></el-icon>
+                </el-button>
+              </el-tooltip>
+              <el-tooltip content="拒绝" placement="top" v-if="row.status === 'PENDING' && userInfo.role !== 'REFEREE'">
+                <el-button type="danger" text circle @click="handleReject(row)">
+                  <el-icon><CircleClose /></el-icon>
+                </el-button>
+              </el-tooltip>
+              <el-tooltip content="记录成绩" placement="top">
+                <el-button type="primary" text circle @click="handleRecordResult(row)">
+                  <el-icon><EditPen /></el-icon>
+                </el-button>
+              </el-tooltip>
+            </el-space>
           </template>
         </el-table-column>
       </el-table>
     </el-card>
 
-    <!-- 记录成绩对话框 -->
-    <el-dialog title="记录成绩" v-model="resultDialogVisible" width="400px">
-      <el-form :model="resultForm" ref="resultFormRef" label-width="80px">
-        <el-form-item label="比赛结果">
-          <el-input v-model="resultForm.result" />
-        </el-form-item>
-        <el-form-item label="得分">
-          <el-input-number v-model="resultForm.score" :min="0" />
-        </el-form-item>
-        <el-form-item label="名次">
-          <el-input-number v-model="resultForm.ranking" :min="1" />
-        </el-form-item>
-      </el-form>
-      
+    <!-- 记录成绩对话框（依据项目类型限制输入） -->
+    <el-dialog title="记录成绩" v-model="resultDialogVisible" width="520px">
+      <div class="result-helper" v-if="measureType === 'distance'">
+        <el-form label-width="100px">
+          <el-form-item label="距离 (米)">
+            <el-input-number v-model="distanceMeters" :min="0" :step="0.01" :precision="2" />
+            <span class="unit">米</span>
+          </el-form-item>
+          <div class="hint">示例：2.40米</div>
+        </el-form>
+      </div>
+      <div style="margin-top: 8px;">
+        <el-alert type="info" show-icon :closable="false" style="margin-bottom: 8px;">
+          <template #title>
+            录入裁判：{{ refereeDisplayName }}
+          </template>
+        </el-alert>
+      </div>
+      <div class="result-helper" v-if="measureType !== 'distance'">
+        <el-form label-width="120px">
+          <el-form-item label="记录方式">
+            <el-radio-group v-model="timeMode">
+              <el-radio label="sec">秒</el-radio>
+              <el-radio label="ms">分′秒′百分秒</el-radio>
+            </el-radio-group>
+          </el-form-item>
+          <template v-if="timeMode === 'sec'">
+            <el-form-item label="秒">
+              <el-input-number v-model="secValue" :min="0" :step="0.01" :precision="2" />
+              <span class="unit">秒</span>
+            </el-form-item>
+            <div class="hint">示例：8.73秒</div>
+          </template>
+          <template v-else>
+            <el-form-item label="分钟">
+              <el-input-number v-model="minutes" :min="0" :max="59" />
+            </el-form-item>
+            <el-form-item label="秒">
+              <el-input-number v-model="seconds" :min="0" :max="59" />
+            </el-form-item>
+            <el-form-item label="百分秒">
+              <el-input-number v-model="centis" :min="0" :max="99" />
+            </el-form-item>
+            <div class="hint">示例：5’28’22</div>
+          </template>
+        </el-form>
+      </div>
+
       <template #footer>
         <el-button @click="resultDialogVisible = false">取消</el-button>
         <el-button type="primary" @click="handleSubmitResult">确定</el-button>
@@ -142,7 +164,9 @@ import { ref, reactive, onMounted, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import { registrationApi } from '@/api/registration'
+import { sportApi } from '@/api/sport'
 import { getRegistrationStatusName } from '@/utils/auth'
+import { CircleCheck, CircleClose, EditPen } from '@element-plus/icons-vue'
 
 const authStore = useAuthStore()
 const userInfo = computed(() => authStore.userInfo)
@@ -157,13 +181,19 @@ const searchForm = reactive({
   className: ''
 })
 const resultDialogVisible = ref(false)
-const resultFormRef = ref()
 const currentRegistration = ref(null)
-
-const resultForm = reactive({
-  result: '',
-  score: 0,
-  ranking: 0
+// 成绩录入约束相关状态
+const measureType = ref('time') // 'time' | 'distance'
+const timeMode = ref('sec') // 'sec' | 'ms'
+const distanceMeters = ref(null)
+const secValue = ref(null)
+const minutes = ref(0)
+const seconds = ref(0)
+const centis = ref(0)
+// 裁判展示姓名（来自当前登录用户）
+const refereeDisplayName = computed(() => {
+  const u = userInfo.value || {}
+  return (u.realName || u.username || '').trim()
 })
 
 // 摘要统计
@@ -173,9 +203,7 @@ const metrics = computed(() => {
   const pending = list.filter(r => r.status === 'PENDING').length
   const approved = list.filter(r => r.status === 'APPROVED').length
   const rejected = list.filter(r => r.status === 'REJECTED').length
-  const scores = list.map(r => Number(r.score)).filter(n => !isNaN(n))
-  const averageScore = scores.length ? (scores.reduce((a,b)=>a+b,0)/scores.length).toFixed(1) : '—'
-  return { total, pending, approved, rejected, averageScore }
+  return { total, pending, approved, rejected }
 })
 
 const formatDate = (ts) => {
@@ -194,7 +222,7 @@ const getStatusType = (status) => {
   return typeMap[status] || 'info'
 }
 
-// 应用筛选
+// 应用筛选（并将未审核置顶显示）
 const applyFilters = () => {
   const list = Array.isArray(registrationsList.value) ? registrationsList.value : []
   const { status, sportName, className } = searchForm
@@ -205,6 +233,15 @@ const applyFilters = () => {
     const q = className.trim().toLowerCase()
     filtered = filtered.filter(item => (item.className || '').toLowerCase().includes(q))
   }
+  const sortPriority = { PENDING: 0, APPROVED: 1, REJECTED: 2 }
+  filtered.sort((a, b) => {
+    const pa = sortPriority[a.status] ?? 99
+    const pb = sortPriority[b.status] ?? 99
+    if (pa !== pb) return pa - pb
+    const ta = a.registerTime ? new Date(a.registerTime).getTime() : 0
+    const tb = b.registerTime ? new Date(b.registerTime).getTime() : 0
+    return tb - ta // 同优先级下按报名时间倒序
+  })
   displayList.value = filtered
 }
 
@@ -212,12 +249,26 @@ const applyFilters = () => {
 const fetchRegistrations = async () => {
   loading.value = true
   try {
-    // 统一使用详情接口，学生角色在前端过滤自己的报名
-    const response = await registrationApi.getRegistrationDetails()
-    const rawList = Array.isArray(response) ? response : []
-    if (userInfo.value.role === 'STUDENT') {
-      const sid = userInfo.value?.id
-      registrationsList.value = rawList.filter(i => (i.studentId ?? i.student_id) === sid)
+    // 优先使用详情接口，若失败则回退到基础列表
+    let rawList = []
+    try {
+      const response = await registrationApi.getRegistrationDetails()
+      rawList = Array.isArray(response) ? response : []
+    } catch (e) {
+      try {
+        const response2 = await registrationApi.getRegistrations()
+        rawList = Array.isArray(response2) ? response2 : []
+      } catch (e2) {
+        rawList = []
+      }
+    }
+    const role = userInfo.value?.role
+    const uid = userInfo.value?.id
+    if (role === 'STUDENT') {
+      registrationsList.value = rawList.filter(i => (i.studentId ?? i.student_id) === uid)
+    } else if (role === 'REFEREE') {
+      // 裁判仅能查看与其指派相关的报名（refereeId 匹配）
+      registrationsList.value = rawList.filter(i => (i.refereeId ?? i.referee_id) === uid)
     } else {
       registrationsList.value = rawList
     }
@@ -283,34 +334,109 @@ const handleReject = async (row) => {
 }
 
 // 记录成绩
-const handleRecordResult = (row) => {
+const handleRecordResult = async (row) => {
+  // 额外的权限保障：裁判仅能录入自己负责的报名
+  const uid = userInfo.value?.id
+  const role = userInfo.value?.role
+  const rid = row.refereeId ?? row.referee_id
+  if (role === 'REFEREE') {
+    if (!rid || rid !== uid) {
+      ElMessage.error('该报名非您负责，无法录入成绩')
+      return
+    }
+  }
   currentRegistration.value = row
-  Object.assign(resultForm, {
-    result: row.result || '',
-    score: row.score || 0,
-    ranking: row.ranking || 0
-  })
+  // 重置输入
+  distanceMeters.value = null
+  secValue.value = null
+  minutes.value = 0
+  seconds.value = 0
+  centis.value = 0
+  timeMode.value = 'sec'
+  // 不再手动输入裁判姓名，直接显示当前登录用户
+  // 根据项目类型限制输入
+  try {
+    const sid = row.sportId ?? row.sport_id
+    if (sid) {
+      const sport = await sportApi.getSportById(sid)
+      const t = sport?.type
+      measureType.value = (t === '田赛') ? 'distance' : 'time'
+    } else {
+      // 无法获取则按名称简单推断
+      measureType.value = /跳|投|掷|铅球|标枪|铁饼/.test(row.sportName) ? 'distance' : 'time'
+    }
+  } catch {
+    measureType.value = 'time'
+  }
+  // 尝试解析已存在结果以便编辑
+  const r = (row.result || '').trim()
+  if (r.endsWith('米')) {
+    measureType.value = 'distance'
+    const num = parseFloat(r.replace('米',''))
+    if (!isNaN(num)) distanceMeters.value = Number(num.toFixed(2))
+  } else if (r.endsWith('秒')) {
+    measureType.value = 'time'
+    timeMode.value = 'sec'
+    const num = parseFloat(r.replace('秒','').replace('’','.' ))
+    if (!isNaN(num)) secValue.value = Number(num.toFixed(2))
+  } else if (/[’:'/]/.test(r)) {
+    measureType.value = 'time'
+    timeMode.value = 'ms'
+    const parts = r.replace(/[’:]/g, ':').split(':').map(s => s.trim())
+    minutes.value = Number(parts[0] || 0)
+    seconds.value = Number(parts[1] || 0)
+    centis.value = Number(parts[2] || 0)
+  }
   resultDialogVisible.value = true
 }
 
 // 提交成绩
 const handleSubmitResult = async () => {
-  if (!resultFormRef.value) return
-  resultFormRef.value.validate(async (valid) => {
-    if (!valid) return
-    try {
-      const updateData = {
-        ...currentRegistration.value,
-        ...resultForm
+  try {
+    let resultStr = ''
+    if (measureType.value === 'distance') {
+      if (distanceMeters.value === null || Number(distanceMeters.value) <= 0) {
+        ElMessage.warning('请填写有效的距离（米）')
+        return
       }
-      await registrationApi.updateRegistration(updateData)
-      ElMessage.success('成绩记录成功')
-      resultDialogVisible.value = false
-      fetchRegistrations()
-    } catch (error) {
-      ElMessage.error('成绩记录失败')
+      resultStr = `${Number(distanceMeters.value).toFixed(2)}米`
+    } else {
+      if (timeMode.value === 'sec') {
+        if (secValue.value === null || Number(secValue.value) <= 0) {
+          ElMessage.warning('请填写有效的秒数')
+          return
+        }
+        resultStr = `${Number(secValue.value).toFixed(2)}秒`
+      } else {
+        const m = Number(minutes.value) || 0
+        const s = Number(seconds.value) || 0
+        const c = Number(centis.value) || 0
+        if (m === 0 && s === 0 && c === 0) {
+          ElMessage.warning('请填写有效的时间')
+          return
+        }
+        const mm = String(m)
+        const ss = s < 10 ? `0${s}` : String(s)
+        const cc = c < 10 ? `0${c}` : String(c)
+        // 使用中文引号表示分隔：5’28’22
+        resultStr = `${mm}’${ss}’${cc}`
+      }
     }
-  })
+
+    const updateData = {
+      id: currentRegistration.value.id ?? currentRegistration.value.registrationId,
+      result: resultStr,
+      status: 'APPROVED',
+      refereeId: userInfo.value?.id,
+      refereeName: refereeDisplayName.value
+    }
+    await registrationApi.updateRegistration(updateData)
+    ElMessage.success('成绩记录成功')
+    resultDialogVisible.value = false
+    fetchRegistrations()
+  } catch (error) {
+    ElMessage.error('成绩记录失败')
+  }
 }
 
 onMounted(() => {
@@ -325,4 +451,7 @@ onMounted(() => {
 .metric-card { box-shadow: var(--card-shadow); border-radius: var(--card-radius); }
 .stat-number { font-size: 22px; font-weight: 700; color: #303133; }
 .search-card { margin-bottom: 16px; }
+.result-helper { padding: 4px 8px; }
+.result-helper .unit { margin-left: 8px; color: #606266; }
+.result-helper .hint { margin-left: 8px; color: #909399; font-size: 12px; }
 </style>
