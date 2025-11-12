@@ -210,14 +210,12 @@ const handleLogin = async () => {
       loading.value = true
       try {
         const res = await userApi.login(form)
-        // 兼容两种返回格式：{ token, user } 或 直接返回用户对象
         if (res && res.token && res.user) {
           authStore.setUserInfo(res.user)
           authStore.setToken(res.token)
           ElMessage.success('登录成功')
           router.push('/dashboard')
         } else if (res && res.id && res.username) {
-          // 后端仍返回用户对象的兼容处理：使用临时token，后端未校验JWT也可正常请求
           authStore.setUserInfo(res)
           authStore.setToken('dev-token-' + Date.now())
           ElMessage.success('登录成功')
@@ -309,8 +307,7 @@ const loadClassOptions = async () => {
     const names = Array.from(new Set(list.map(i => sanitizeLabel(i.className || i.name || '')).filter(Boolean)))
     classOptions.value = names
   } catch (e) {
-    // 后端不可用时提供常见班级列表
-    classOptions.value = ['高三(1)班','高三(2)班','高二(1)班','高二(2)班','高一(1)班','高一(2)班']
+    console.error('加载班级失败:', e)
   }
 }
 

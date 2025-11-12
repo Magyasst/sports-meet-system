@@ -99,9 +99,10 @@
               v-if="userInfo.role === 'STUDENT'"
               type="primary"
               size="small"
+              :disabled="isRegistered(row.id)"
               @click="handleRegister(row)"
             >
-              报名
+              {{ isRegistered(row.id) ? '已报名' : '报名' }}
             </el-button>
             <el-button
               v-if="userInfo.role === 'ADMIN' || userInfo.role === 'TEACHER'"
@@ -185,6 +186,7 @@ const loading = ref(false)
 const sportsList = ref([])
 const displaySports = ref([])
 const referees = ref([]) // 指派下拉使用
+const mySportIdSet = ref({})
 const dialogVisible = ref(false)
 const formRef = ref()
 const isEdit = ref(false)
@@ -404,6 +406,22 @@ const handleRegister = async (row) => {
       return
     }
 
+    // 前置校验：是否已报名
+    if (isRegistered(row.id)) {
+      ElMessage.warning('您已报名该项目')
+      return
+    }
+
+    // 前置校验：容量是否已满（以当前报名数为准）
+    try {
+      const regs = await registrationApi.getRegistrationsBySportId(row.id)
+      const max = Number(row.maxParticipants) || 0
+      if (max > 0 && Array.isArray(regs) && regs.length >= max) {
+        ElMessage.warning('该项目报名已满')
+        return
+      }
+    } catch (_) { /* 容量查询失败不阻塞报名，交由后端严格校验 */ }
+
     await ElMessageBox.confirm(`确定要报名"${row.name}"吗？`, '提示', { type: 'warning' })
 
     const registrationData = {
@@ -415,6 +433,8 @@ const handleRegister = async (row) => {
     const ok = await registrationApi.registerSport(registrationData)
     if (ok) {
       ElMessage.success('报名成功，等待审核')
+      // 更新本地“已报名”集合，立即禁用按钮
+      mySportIdSet.value[row.id] = true
       // 发送报名成功通知（个性化）
       try {
         await notificationApi.createNotification({
@@ -426,12 +446,11 @@ const handleRegister = async (row) => {
         })
       } catch {/* 静默失败 */}
     } else {
-      ElMessage.error('报名失败')
+      // 保持静默：拦截器已统一提示，避免重复弹窗
     }
   } catch (error) {
-    if (error !== 'cancel') {
-      ElMessage.error('报名失败')
-    }
+    // 取消不提示；其它错误已在拦截器中提示，这里避免重复
+    if (error === 'cancel') return
   }
 }
 
@@ -461,6 +480,7 @@ const handleSubmit = async () => {
 onMounted(() => {
   loadSports()
   loadReferees()
+  loadMyRegistrations()
 })
 
 // 通过开关直接设置状态

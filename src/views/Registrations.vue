@@ -123,11 +123,8 @@
       </div>
       <div class="result-helper" v-if="measureType !== 'distance'">
         <el-form label-width="120px">
-          <el-form-item label="记录方式">
-            <el-radio-group v-model="timeMode">
-              <el-radio label="sec">秒</el-radio>
-              <el-radio label="ms">分′秒′百分秒</el-radio>
-            </el-radio-group>
+          <el-form-item label="记录单位">
+            <el-tag type="info">{{ timeMode === 'sec' ? '秒' : '分′秒′百分秒' }}</el-tag>
           </el-form-item>
           <template v-if="timeMode === 'sec'">
             <el-form-item label="秒">
@@ -360,7 +357,20 @@ const handleRecordResult = async (row) => {
     if (sid) {
       const sport = await sportApi.getSportById(sid)
       const t = sport?.type
-      measureType.value = (t === '田赛') ? 'distance' : 'time'
+      const u = (sport?.unit || '').trim()
+      // 优先根据单位确定录入模式
+      if (u === '米') {
+        measureType.value = 'distance'
+      } else if (u === '秒') {
+        measureType.value = 'time'
+        timeMode.value = 'sec'
+      } else if (u === '分秒百分秒' || u === '分′秒′百分秒') {
+        measureType.value = 'time'
+        timeMode.value = 'ms'
+      } else {
+        // 回退：根据类型猜测
+        measureType.value = (t === '田赛') ? 'distance' : 'time'
+      }
     } else {
       // 无法获取则按名称简单推断
       measureType.value = /跳|投|掷|铅球|标枪|铁饼/.test(row.sportName) ? 'distance' : 'time'

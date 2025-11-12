@@ -49,6 +49,17 @@
         <el-table-column label="名次" width="100">
           <template #default="{ row }">{{ row.ranking ?? '—' }}</template>
         </el-table-column>
+        <el-table-column label="操作" width="140">
+          <template #default="{ row }">
+            <el-button
+              v-if="row.status === 'PENDING'"
+              type="danger"
+              size="small"
+              @click="handleCancel(row)"
+            >取消报名</el-button>
+            <span v-else style="color:#909399;">—</span>
+          </template>
+        </el-table-column>
       </el-table>
     </el-card>
   </div>
@@ -57,7 +68,7 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import { registrationApi } from '@/api/registration'
 import { sportApi } from '@/api/sport'
@@ -111,6 +122,19 @@ const loadData = async () => {
 }
 
 const handleRefresh = async () => { await loadData() }
+
+// 取消报名：学生可取消“待审核”的报名
+const handleCancel = async (row) => {
+  try {
+    await ElMessageBox.confirm(`确定取消报名“${row.sportName}”吗？`, '提示', { type: 'warning' })
+    const id = row.id ?? row.registrationId
+    await registrationApi.deleteRegistration(id)
+    ElMessage.success('已取消报名')
+    await loadData()
+  } catch (e) {
+    // 用户取消或请求失败均不额外提示；失败由拦截器提示
+  }
+}
 
 onMounted(() => { loadData() })
 </script>

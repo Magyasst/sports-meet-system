@@ -3,7 +3,7 @@
     <div class="page-header">
       <h2>运动项目管理</h2>
       <el-button
-        v-if="userInfo.role === 'ADMIN' || userInfo.role === 'TEACHER'"
+        v-if="userInfo.role === 'ADMIN' || userInfo.role === 'TEACHER' || userInfo.role === 'REFEREE'"
         type="primary"
         @click="handleAdd"
       >
@@ -99,9 +99,10 @@
               v-if="userInfo.role === 'STUDENT'"
               type="primary"
               size="small"
+              :disabled="isRegistered(row.id)"
               @click="handleRegister(row)"
             >
-              报名
+              {{ isRegistered(row.id) ? '已报名' : '报名' }}
             </el-button>
             <el-button
               v-if="userInfo.role === 'ADMIN' || userInfo.role === 'TEACHER'"
@@ -146,11 +147,28 @@
             <el-option label="女子" value="女子" />
           </el-select>
         </el-form-item>
+        <el-form-item label="计量单位" prop="unit">
+          <el-select v-model="form.unit" style="min-width: 180px" placeholder="请选择单位">
+            <el-option label="米" value="米" />
+            <el-option label="秒" value="秒" />
+            <el-option label="分′秒′百分秒" value="分秒百分秒" />
+          </el-select>
+        </el-form-item>
         <el-form-item label="最大人数" prop="maxParticipants">
           <el-input-number v-model="form.maxParticipants" :min="1" />
         </el-form-item>
         <el-form-item label="描述" prop="description">
           <el-input v-model="form.description" type="textarea" :rows="3" />
+        </el-form-item>
+        <el-form-item label="裁判员">
+          <el-select v-model="form.refereeId" style="min-width: 180px" placeholder="指派裁判" clearable filterable @change="onFormRefereeChange">
+            <el-option
+              v-for="referee in referees"
+              :key="referee.id"
+              :label="referee.realName"
+              :value="referee.id"
+            />
+          </el-select>
         </el-form-item>
         <el-form-item label="状态" prop="status">
           <el-switch v-model="form.status" :active-value="1" :inactive-value="0" />
@@ -185,6 +203,7 @@ const loading = ref(false)
 const sportsList = ref([])
 const displaySports = ref([])
 const referees = ref([])
+const mySportIdSet = ref({})
 const dialogVisible = ref(false)
 const formRef = ref()
 const isEdit = ref(false)
@@ -199,8 +218,11 @@ const form = reactive({
   name: '',
   type: '',
   gender: '',
+  unit: '',
   maxParticipants: 10,
   description: '',
+  refereeId: null,
+  refereeName: '',
   status: 1
 })
 
@@ -208,6 +230,7 @@ const rules = {
   name: [{ required: true, message: '请输入项目名称', trigger: 'blur' }],
   type: [{ required: true, message: '请选择类型', trigger: 'change' }],
   gender: [{ required: true, message: '请选择性别', trigger: 'change' }],
+  unit: [{ required: true, message: '请选择计量单位', trigger: 'change' }],
   maxParticipants: [{ required: true, message: '请输入最大人数', trigger: 'blur' }],
   status: [{ required: true, message: '请选择状态', trigger: 'change' }]
 }
@@ -244,42 +267,17 @@ const refereeMap = reactive({ byId: {}, byName: {} })
 // 当前裁判被指派的项目集合（由报名的 refereeId 推断）
 const assignedSportIdSet = ref({})
 const loadRegistrationReferees = async () => {
+  // 不再从报名详情聚合裁判姓名，仅用于兼容旧数据时刷新显示
   try {
-    const list = await registrationApi.getRegistrationDetails()
-    const arr = Array.isArray(list) ? list : []
-    const byId = {}
-    const byName = {}
-    const currentRefId = userInfo.value?.id
-    const assignedSet = new Set()
-    arr.forEach((it) => {
-      const sid = it.sportId ?? it.sport_id
-      const sname = it.sportName ?? it.sport_name
-      const rname = it.refereeName ?? it.referee_name
-      const rid = it.refereeId ?? it.referee_id
-      if (rname) {
-        if (sid) { if (!byId[sid]) byId[sid] = new Set(); byId[sid].add(rname) }
-        if (sname) { if (!byName[sname]) byName[sname] = new Set(); byName[sname].add(rname) }
-      }
-      if (sid && rid && currentRefId && rid === currentRefId) {
-        assignedSet.add(sid)
-      }
-    })
-    refereeMap.byId = Object.fromEntries(Object.entries(byId).map(([k, v]) => [k, Array.from(v)]))
-    refereeMap.byName = Object.fromEntries(Object.entries(byName).map(([k, v]) => [k, Array.from(v)]))
-    assignedSportIdSet.value = Object.fromEntries(Array.from(assignedSet).map((id) => [id, true]))
     applyFilters()
   } catch (e) {
-    // 静默失败，保持为空映射
-    refereeMap.byId = {}
-    refereeMap.byName = {}
-    assignedSportIdSet.value = {}
     applyFilters()
   }
 }
 
 // 管理员/老师：加载可指派的裁判列表
 const loadRefereeUsers = async () => {
-  if (userInfo.value.role === 'ADMIN' || userInfo.value.role === 'TEACHER') {
+  if (['ADMIN','TEACHER','REFEREE'].includes(userInfo.value.role)) {
     try {
       const list = await userApi.getUsersByRole('REFEREE')
       referees.value = Array.isArray(list) ? list : []
@@ -291,12 +289,12 @@ const loadRefereeUsers = async () => {
 
 const getRefereeText = (sport) => {
   try {
-    const id = sport.id
-    const name = sport.name
-    const list = (refereeMap.byId[id] || refereeMap.byName[name] || [])
-    if (!list || list.length === 0) return sport.refereeName || ''
-    const top = list.slice(0, 3)
-    return top.join('、') + (list.length > 3 ? ' 等' : '')
+    const rid = sport.refereeId
+    if (rid) {
+      const r = referees.value.find(r => r.id === rid)
+      if (r) return r.realName || ''
+    }
+    return sport.refereeName || ''
   } catch { return '' }
 }
 
@@ -321,7 +319,8 @@ const applyFilters = () => {
   if (searchForm.gender) list = list.filter(i => i.gender === searchForm.gender)
   // 裁判仅查看自己被指派的项目
   if (userInfo.value.role === 'REFEREE') {
-    list = list.filter(i => assignedSportIdSet.value[i.id])
+    const uid = userInfo.value?.id
+    list = list.filter(i => i.refereeId === uid)
   }
   displaySports.value = list.map(s => ({ ...s, refereeText: getRefereeText(s) }))
 }
@@ -333,10 +332,18 @@ const handleAdd = () => {
     name: '',
     type: '',
     gender: '',
+    unit: '',
     maxParticipants: 10,
     description: '',
+    refereeId: null,
+    refereeName: '',
     status: 1
   })
+  // 如果是裁判创建项目，默认将自己设为裁判
+  if (userInfo.value.role === 'REFEREE') {
+    form.refereeId = userInfo.value.id
+    form.refereeName = (userInfo.value.realName || userInfo.value.username || '').trim()
+  }
   dialogVisible.value = true
 }
 
@@ -344,6 +351,10 @@ const handleAdd = () => {
 const handleEdit = (row) => {
   isEdit.value = true
   Object.assign(form, { ...row })
+  // 兼容旧数据：若无 unit，根据类型预设
+  if (!form.unit) {
+    form.unit = row.type === '田赛' ? '米' : '秒'
+  }
   dialogVisible.value = true
 }
 
@@ -376,6 +387,23 @@ const handleRegister = async (row) => {
       return
     }
 
+    // 重复报名校验（前端）
+    if (isRegistered(row.id)) {
+      ElMessage.warning('您已报过该项目，不能重复报名')
+      return
+    }
+
+    // 容量校验（前端）：当前报名人数是否已满
+    try {
+      const regs = await registrationApi.getRegistrationsBySportId(row.id)
+      const current = Array.isArray(regs) ? regs.length : 0
+      const max = Number(row.maxParticipants || 0)
+      if (max > 0 && current >= max) {
+        ElMessage.warning('报名已满，无法继续报名')
+        return
+      }
+    } catch {/* 静默失败，后端仍有校验 */}
+
     await ElMessageBox.confirm(`确定要报名"${row.name}"吗？`, '提示', { type: 'warning' })
 
     const registrationData = {
@@ -387,6 +415,7 @@ const handleRegister = async (row) => {
     const ok = await registrationApi.registerSport(registrationData)
     if (ok) {
       ElMessage.success('报名成功，等待审核')
+      mySportIdSet.value[row.id] = true
       // 发送报名成功通知（个性化）
       try {
         await notificationApi.createNotification({
@@ -398,11 +427,11 @@ const handleRegister = async (row) => {
         })
       } catch {/* 静默失败 */}
     } else {
-      ElMessage.error('报名失败')
+      ElMessage.error('报名失败：后端未通过校验')
     }
   } catch (error) {
     if (error !== 'cancel') {
-      ElMessage.error('报名失败')
+      // 统一错误由拦截器提示，这里不重复弹窗
     }
   }
 }
@@ -434,6 +463,7 @@ onMounted(() => {
   fetchSports()
   loadRegistrationReferees()
   loadRefereeUsers()
+  loadMyRegistrations()
 })
 
 // 通过开关直接设置状态
@@ -444,6 +474,61 @@ const setSportStatus = async (row, val) => {
     fetchSports()
   } catch (e) {
     ElMessage.error('状态更新失败')
+  }
+}
+
+// 选择裁判后，同步表单中的裁判姓名
+const onFormRefereeChange = (rid) => {
+  const r = referees.value.find(x => x.id === rid)
+  form.refereeName = r ? (r.realName || '') : ''
+}
+
+// 根据类型联动默认单位
+import { watch } from 'vue'
+watch(() => form.type, (t) => {
+  if (!t) return
+  // 若未手动选择单位，则按类型预设
+  if (!form.unit) {
+    form.unit = t === '田赛' ? '米' : '秒'
+  }
+})
+
+// 学生：加载我的报名，避免重复报名
+const loadMyRegistrations = async () => {
+  if (userInfo.value?.role !== 'STUDENT') return
+  try {
+    const list = await registrationApi.getRegistrationsByStudentId(userInfo.value.id)
+    const set = {}
+    ;(Array.isArray(list) ? list : []).forEach((it) => {
+      const sid = it.sportId ?? it.sport_id
+      if (sid) set[sid] = true
+    })
+    mySportIdSet.value = set
+  } catch (e) {
+    mySportIdSet.value = {}
+  }
+}
+
+const isRegistered = (sportId) => !!mySportIdSet.value[sportId]
+
+// 指派裁判（管理员/老师）
+const handleAssignReferee = async (row, refereeId) => {
+  try {
+    const referee = referees.value.find(r => r.id === refereeId)
+    const refereeName = referee ? referee.realName : null
+    await sportApi.updateSport({ id: row.id, refereeId, refereeName })
+    ElMessage.success('指派裁判成功')
+    // 更新UI
+    const sport = displaySports.value.find(s => s.id === row.id)
+    if (sport) {
+      sport.refereeId = refereeId
+      sport.refereeText = refereeName || ''
+    }
+    // 刷新映射，确保显示一致
+    await loadRegistrationReferees()
+    applyFilters()
+  } catch (error) {
+    ElMessage.error('指派裁判失败')
   }
 }
 </script>
@@ -467,23 +552,3 @@ const setSportStatus = async (row, val) => {
 .metric-card { box-shadow: var(--card-shadow); border-radius: var(--card-radius); }
 .stat-number { font-size: 22px; font-weight: 700; color: #303133; }
 </style>
-// 指派裁判（管理员/老师）
-const handleAssignReferee = async (row, refereeId) => {
-  try {
-    const referee = referees.value.find(r => r.id === refereeId)
-    const refereeName = referee ? referee.realName : null
-    await sportApi.updateSport({ id: row.id, refereeId, refereeName })
-    ElMessage.success('指派裁判成功')
-    // 更新UI
-    const sport = displaySports.value.find(s => s.id === row.id)
-    if (sport) {
-      sport.refereeId = refereeId
-      sport.refereeText = refereeName || ''
-    }
-    // 刷新聚合映射，确保显示一致
-    await loadRegistrationReferees()
-    applyFilters()
-  } catch (error) {
-    ElMessage.error('指派裁判失败')
-  }
-}
